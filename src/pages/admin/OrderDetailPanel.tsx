@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { SidePanel } from '../../components/SidePanel'
 import { formatKr } from '../../lib/formatPrice'
 import { formatStockholmDateTimeLocale } from '../../lib/stockholmTime'
@@ -37,6 +38,38 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   )
 }
 
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    setCopied(false)
+  }, [value])
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(t)
+  }, [copied])
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+    } catch {
+      // Urklipp nekat (t.ex. osäker kontext) - ID:t är markerbart i panelen ändå.
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      aria-label={label}
+      className="shrink-0 rounded-md border border-[var(--border)] px-2 py-0.5 text-xs font-semibold text-[var(--text-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--text)]"
+    >
+      {copied ? 'Kopierat ✓' : 'Kopiera'}
+    </button>
+  )
+}
+
 export function OrderDetailPanel({ order, onClose }: { order: RecentOrderRow | null; onClose: () => void }) {
   return (
     <SidePanel
@@ -69,6 +102,16 @@ export function OrderDetailPanel({ order, onClose }: { order: RecentOrderRow | n
             <Row label="Status">
               <OrderStatusBadge status={order.status} />
             </Row>
+            {order.archived_at && (
+              <Row label="Arkiverad">
+                {dt(order.archived_at)}
+                {order.archived_reason && (
+                  <span className="block text-xs text-[var(--text-muted)]">
+                    {order.archived_reason === 'test' ? 'Testdata (utesluten ur export)' : 'Dold (kvar i export)'}
+                  </span>
+                )}
+              </Row>
+            )}
             <Row label="Betald">{dt(order.paid_at)}</Row>
             <Row label="Antal biljetter">{order.ticket_qty}</Row>
             {order.discount_amount_ore > 0 && <Row label="Rabatt">−{formatKr(order.discount_amount_ore)} kr</Row>}
@@ -101,9 +144,13 @@ export function OrderDetailPanel({ order, onClose }: { order: RecentOrderRow | n
 
           <section>
             <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--text-muted)] mb-1">Referenser</h3>
-            <Row label="Ordernummer">
-              <span className="font-mono text-xs">{order.id}</span>
-            </Row>
+            <div className="py-2 border-b border-[var(--border)] text-sm">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-[var(--text-muted)]">Order-ID</span>
+                <CopyButton value={order.id} label="Kopiera order-ID" />
+              </div>
+              <span className="mt-1 block font-mono text-xs break-all select-all">{order.id}</span>
+            </div>
             {order.stripe_payment_intent_id && (
               <Row label="Stripe">
                 <span className="font-mono text-xs">{order.stripe_payment_intent_id}</span>

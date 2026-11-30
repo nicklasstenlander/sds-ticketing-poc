@@ -106,6 +106,15 @@ export interface AdminOrderRow {
   // servern. Null för ordrar utan villkorskrav, eller gjorda innan
   // fältet fanns.
   terms_version: number | null
+  // Orderpanelen (2026-11-30) - samma detaljfält som RecentOrderRow, så
+  // Ordrar-fliken kan öppna OrderDetailPanel (se toOrderDetail i
+  // AdminEventPage.tsx). stripe_url byggs server-side.
+  paid_at: string | null
+  confirmation_email_sent_at: string | null
+  discount_amount_ore: number
+  stripe_payment_intent_id: string | null
+  stripe_url: string | null
+  items: RecentOrderItem[]
 }
 
 export interface TicketTypeRow {
@@ -211,12 +220,21 @@ export interface RecentOrderRow {
   stripe_url: string | null
   event: { id: string; title: string; starts_at: string | null; venue: string | null }
   items: RecentOrderItem[]
+  // Satt bara för arkiverade ordrar - de syns i Dashboards sökläge och på
+  // eventsidans Ordrar-flik ("Visa arkiverade ordrar"), aldrig i den
+  // vanliga Senaste ordrar-listan.
+  archived_at?: string | null
+  archived_reason?: ArchivedReason | null
 }
 
 export interface RecentOrdersResponse {
   organizer_id: string
+  // Söktermen i sökläge (?q=), annars null/saknas.
+  query?: string | null
   page: number
   page_size: number
   total: number
+  // Sökläge: fler träffar än servern returnerar (tak, se admin-recent-orders).
+  truncated?: boolean
   orders: RecentOrderRow[]
 }

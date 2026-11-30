@@ -5,13 +5,14 @@ import { Layout } from '../components/Layout'
 import { AdminNav } from '../components/AdminNav'
 import { callFunction } from '../lib/functionsApi'
 import { supabase } from '../lib/supabaseClient'
-import type { AdminOrderRow, EventRow, TicketRow, TicketTypeRow } from '../lib/types'
+import type { AdminOrderRow, EventRow, RecentOrderRow, TicketRow, TicketTypeRow } from '../lib/types'
 import { formatStockholmDateTimeLocale } from '../lib/stockholmTime'
 import { formatKr } from '../lib/formatPrice'
 import { confirmDialog } from '../lib/confirmDialog'
 import { compressPoster } from '../lib/posterCompression'
 import { WaitlistSection } from './admin/WaitlistSection'
 import { MoveOrderPanel } from './admin/MoveOrderPanel'
+import { OrderDetailPanel } from './admin/OrderDetailPanel'
 
 interface AdminEventTicketsResponse {
   event: EventRow
@@ -447,6 +448,29 @@ function PosterUploadField({
 // både enskild och flervalsarkivering - admin kryssar i en eller flera
 // rader och klickar "Arkivera valda", inget separat enrads-flöde.
 // Återställning är per rad (reversibelt, inget val av orsak behövs).
+// Orderraden från admin-event-tickets + sidans event -> samma form som
+// Dashboards Senaste ordrar, så båda öppnar samma OrderDetailPanel.
+function toOrderDetail(order: AdminOrderRow, event: EventRow): RecentOrderRow {
+  return {
+    id: order.id,
+    buyer_name: order.buyer_name,
+    buyer_email: order.buyer_email,
+    status: order.status,
+    created_at: order.created_at,
+    paid_at: order.paid_at ?? null,
+    total_ore: order.total_ore,
+    ticket_qty: order.ticket_qty,
+    discount_amount_ore: order.discount_amount_ore ?? 0,
+    confirmation_email_sent_at: order.confirmation_email_sent_at ?? null,
+    stripe_payment_intent_id: order.stripe_payment_intent_id ?? null,
+    stripe_url: order.stripe_url ?? null,
+    event: { id: event.id, title: event.title, starts_at: event.starts_at, venue: event.venue },
+    items: order.items ?? [],
+    archived_at: order.archived_at,
+    archived_reason: order.archived_reason,
+  }
+}
+
 function OrdersSection({
   orders,
   tickets,
@@ -483,6 +507,12 @@ function OrdersSection({
   // Flytta order (2026-11) - panelen är öppen för den här ordern.
   const [moveOrder, setMoveOrder] = useState<AdminOrderRow | null>(null)
   const [moveMessage, setMoveMessage] = useState<string | null>(null)
+  // Orderpanelen (2026-11-30) - id i stället för en kopia av raden, så
+  // panelen visar färsk data efter t.ex. arkivering/avbokning (onChange
+  // laddar om orders), och stängs av sig själv om ordern flyttats bort.
+  const [detailOrderId, setDetailOrderId] = useState<string | null>(null)
+  const detailSource = detailOrderId ? orders.find((o) => o.id === detailOrderId) : undefined
+  const detailOrder = detailSource ? toOrderDetail(detailSource, event) : null
 
   const visibleOrders = (showArchived ? orders : orders.filter((o) => !o.archived_at)).filter((o) => {
     const term = search.trim().toLowerCase()
@@ -685,7 +715,9 @@ function OrdersSection({
                         )}
                       </td>
                       <td className="px-4 py-2">
-                        <div>{order.buyer_name}</div>
+                        <button type="button" onClick={() => setDetailOrderId(order.id)} className="orders-buyer">
+                          {order.buyer_name || '—'}
+                        </button>
                         <div className="text-xs text-slate-400">{order.buyer_email}</div>
                         <div className="text-xs text-slate-300 font-mono">{order.id}</div>
                       </td>
@@ -698,6 +730,13 @@ function OrdersSection({
                       </td>
                       <td className="px-4 py-2">
                         <div className="flex flex-col gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setDetailOrderId(order.id)}
+                            className="self-start text-xs font-semibold underline"
+                          >
+                            Visa
+                          </button>
                           {order.archived_at ? (
                             <div className="flex items-center gap-2">
                               <span className="text-xs px-2 py-0.5 rounded-full bg-[#ececea] text-[var(--text-muted)]">
@@ -803,6 +842,7 @@ function OrdersSection({
           </div>
         </>
       )}
+      <OrderDetailPanel order={detailOrder} onClose={() => setDetailOrderId(null)} />
       <MoveOrderPanel
         order={moveOrder}
         event={event}

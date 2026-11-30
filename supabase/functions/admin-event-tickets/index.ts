@@ -15,11 +15,25 @@
 // belopp. Det här är FÖRSTA stället i admin-UI:t som visar köparens namn/
 // e-post på en lista - tidigare bara exponerat via tickets.holder_name
 // (gästlistan), som kan skilja sig från beställaren.
+//
+// Orderpanelen (2026-11-30): varje order har också samma detaljfält som
+// admin-recent-orders (paid_at, confirmation_email_sent_at,
+// discount_amount_ore, stripe_payment_intent_id, stripe_url, items) så att
+// Ordrar-fliken kan öppna samma OrderDetailPanel som Dashboard. stripe_url
+// byggs med _shared/stripeLinks.ts - samma helper som admin-recent-orders.
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { resolveOrganizer } from '../_shared/organizerAuth.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { toIso8601Seconds } from '../_shared/time.ts'
+import { stripeAccountForLinks, stripePaymentUrl } from '../_shared/stripeLinks.ts'
+
+interface OrderItemRow {
+  qty: number
+  unit_price_ore: number
+  vat_rate: number
+  ticket_types: { name: string } | null
+}
 
 await instrumentEdgeFunctions()
 
@@ -82,7 +96,7 @@ Deno.serve(async (req: Request) => {
   const { data: orders, error: ordersError } = await supabase
     .from('orders')
     .select(
-      'id, buyer_name, buyer_email, status, created_at, total_ore, price_ore, qty, archived_at, archived_by, archived_reason, terms_version, order_items(qty)',
+      'id, buyer_name, buyer_email, status, created_at, paid_at, total_ore, price_ore, qty, discount_amount_ore, stripe_payment_intent_id, confirmation_email_sent_at, archived_at, archived_by, archived_reason, terms_version, order_items(qty, unit_price_ore, vat_rate, ticket_types(name))',
     )
     .eq('event_id', eventId)
     .order('created_at', { ascending: false })
@@ -90,6 +104,19 @@ Deno.serve(async (req: Request) => {
   if (ordersError) {
     return jsonResponse({ error: `Kunde inte hämta ordrar: ${ordersError.message}` }, 500)
   }
+
+  // Betalningslänkarna pekar på arrangörens Stripe-konto (connect) eller
+  // plattformskontot (direct) - samma regel som admin-recent-orders.
+  const { data: organizer, error: organizerError } = await supabase
+    .from('organizers')
+    .select('payment_mode, stripe_account_id')
+    .eq('id', auth.organizerId)
+    .maybeSingle()
+
+  if (organizerError || !organizer) {
+    return jsonResponse({ error: 'Arrangören hittades inte.' }, 404)
+  }
+  const linkAccount = stripeAccountForLinks(organizer)
 
   const { organizer_id: _organizerId, ...eventWithoutOrganizerId } = event
   const formattedEvent = {
@@ -112,12 +139,24 @@ Deno.serve(async (req: Request) => {
   // håll i kodbasen).
   const formattedOrders = (orders ?? []).map((o) => {
     const { order_items, price_ore, qty, ...rest } = o
-    const itemQty = (order_items as { qty: number }[] | null)?.reduce((sum, i) => sum + i.qty, 0) ?? 0
+    const items = ((order_items as unknown as OrderItemRow[] | null) ?? []).map((i) => ({
+      name: i.ticket_types?.name ?? null,
+      qty: i.qty,
+      unit_price_ore: i.unit_price_ore,
+      vat_rate: i.vat_rate,
+    }))
+    const itemQty = items.reduce((sum, i) => sum + i.qty, 0)
     return {
       ...rest,
       created_at: toIso8601Seconds(o.created_at),
+      paid_at: toIso8601Seconds(o.paid_at),
+      archived_at: toIso8601Seconds(o.archived_at),
+      confirmation_email_sent_at: toIso8601Seconds(o.confirmation_email_sent_at),
+      discount_amount_ore: o.discount_amount_ore ?? 0,
       total_ore: o.total_ore ?? (price_ore !== null && qty !== null ? price_ore * qty : null),
       ticket_qty: itemQty > 0 ? itemQty : (qty ?? 0),
+      stripe_url: stripePaymentUrl(o.stripe_payment_intent_id, linkAccount),
+      items,
     }
   })
 
