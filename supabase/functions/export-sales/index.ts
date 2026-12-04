@@ -24,11 +24,9 @@
 // GET export-sales?format=csv&scope=event&event_id=<uuid>
 // GET export-sales?format=sie&scope=...   (samma tre lägen)
 //
-// OBS - datumtolkning: "day"/"range" filtrerar på orders.paid_at jämfört
-// mot UTC-midnatt för angivet datum (inte svensk lokal tid). För en PoC med
-// låg volym och manuell, sällan körd export är detta en medveten
-// förenkling - flagga för användaren i README om exakta dygnsgränser i
-// svensk tid blir viktigt senare.
+// Datumtolkning: "day"/"range" filtrerar på orders.paid_at mot svensk
+// midnatt (Europe/Stockholm, med sommar-/vintertid) för angivna datum, och
+// SIE-verifikationernas datum är också svenskt datum.
 //
 // VIKTIGT - SIE-filen: strukturellt korrekt enligt SIE4-skelettet i
 // Tilläggsordern, men den FÖRSTA riktiga filen bör granskas av en
@@ -39,6 +37,7 @@ import { resolveOrganizer } from '../_shared/organizerAuth.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { encodeCp437 } from '../_shared/cp437.ts'
 import { splitArchivedTestItems } from '../_shared/archiveExport.ts'
+import { stockholmWallClockToUtcIso } from '../_shared/stockholmTime.ts'
 
 interface OrderItemRow {
   id: string
@@ -94,7 +93,7 @@ interface SaleRow {
 function accountConfig() {
   return {
     receivable: Deno.env.get('SIE_ACCOUNT_RECEIVABLE') ?? '1580',
-    revenue: Deno.env.get('SIE_ACCOUNT_REVENUE') ?? '3041',
+    revenue: Deno.env.get('SIE_ACCOUNT_REVENUE') ?? '3003',
     vat: {
       6: Deno.env.get('SIE_ACCOUNT_VAT_6') ?? '2631',
       12: Deno.env.get('SIE_ACCOUNT_VAT_12') ?? '2621',
@@ -202,9 +201,27 @@ function buildCsv(rows: SaleRow[]): string {
   return [header, ...lines].join('\n') + '\n'
 }
 
+const stockholmDateFmt = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Stockholm',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
 function sieDate(iso: string): string {
-  // SIE-datum: ÅÅÅÅMMDD, ingen tid, inget bindestreck.
-  return iso.slice(0, 10).replace(/-/g, '')
+  // SIE-datum: ÅÅÅÅMMDD i svensk tid (Europe/Stockholm), ingen tid, inget
+  // bindestreck. Inte iso.slice(0, 10) - det är UTC-datum.
+  return stockholmDateFmt.format(new Date(iso)).replace(/-/g, '')
+}
+
+// Svensk midnatt (som UTC-ISO) för ett ÅÅÅÅ-MM-DD-datum, för periodfiltren.
+function stockholmMidnightUtcIso(dateStr: string): string {
+  return stockholmWallClockToUtcIso(dateStr.slice(0, 10), '00:00') as string
+}
+
+function nextDay(dateStr: string): string {
+  const [y, m, d] = dateStr.slice(0, 10).split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
 }
 
 function buildSie(rows: SaleRow[]): string {
@@ -264,9 +281,11 @@ function buildSie(rows: SaleRow[]): string {
     // informativ rad, inte en bokföringspost som måste balansera.
     if (brutto === 0) continue
 
-    const netto = groupRows.reduce((sum, r) => sum + r.nettoOre, 0)
-    const moms = groupRows.reduce((sum, r) => sum + r.momsOre, 0)
+    // Moms räknas per verifikation (en avrundning), inte per rad - annars
+    // summerar radavrundningarna till en avvikelse mot momsen på gruppens
+    // bruttosumma. CSV-exporten behåller radnivå.
     const vatRate = groupRows[0].vatRate
+    const { momsOre: moms, nettoOre: netto } = calcAmounts(brutto, vatRate)
     const vatAccount = cfg.vat[vatRate]
 
     const transLines = [`#TRANS ${cfg.receivable} {} ${oreToKronorString(brutto)}`]
@@ -338,8 +357,8 @@ Deno.serve(async (req: Request) => {
     if (!date || Number.isNaN(Date.parse(date))) {
       return jsonResponse({ error: 'date krävs (ÅÅÅÅ-MM-DD) för scope=day.' }, 400)
     }
-    const start = `${date}T00:00:00.000Z`
-    const end = new Date(new Date(start).getTime() + 24 * 60 * 60 * 1000).toISOString()
+    const start = stockholmMidnightUtcIso(date)
+    const end = stockholmMidnightUtcIso(nextDay(date))
     query = query.gte('orders.paid_at', start).lt('orders.paid_at', end)
   } else if (scope === 'range') {
     const from = url.searchParams.get('from')
@@ -347,8 +366,8 @@ Deno.serve(async (req: Request) => {
     if (!from || !to || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) {
       return jsonResponse({ error: 'from och to krävs (ÅÅÅÅ-MM-DD) för scope=range.' }, 400)
     }
-    const start = `${from}T00:00:00.000Z`
-    const end = new Date(new Date(`${to}T00:00:00.000Z`).getTime() + 24 * 60 * 60 * 1000).toISOString()
+    const start = stockholmMidnightUtcIso(from)
+    const end = stockholmMidnightUtcIso(nextDay(to))
     query = query.gte('orders.paid_at', start).lt('orders.paid_at', end)
   } else {
     const eventId = url.searchParams.get('event_id')
