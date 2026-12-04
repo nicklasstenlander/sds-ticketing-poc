@@ -572,7 +572,7 @@ kontona är klara:
 
 ```bash
 supabase secrets set SIE_ACCOUNT_RECEIVABLE=1580   # avräkningskonto (Stripe)
-supabase secrets set SIE_ACCOUNT_REVENUE=3041       # biljettintäkter
+supabase secrets set SIE_ACCOUNT_REVENUE=3003       # biljettintäkter
 supabase secrets set SIE_ACCOUNT_VAT_6=2631         # utgående moms 6 %
 supabase secrets set SIE_ACCOUNT_VAT_12=2621        # utgående moms 12 %
 supabase secrets set SIE_ACCOUNT_VAT_25=2611        # utgående moms 25 %
