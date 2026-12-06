@@ -136,17 +136,26 @@ function SalesNotice({ opens }: { opens: string }) {
   )
 }
 
+// Försäljningsläget inkl. 'ended' (starts_at har passerat) - en enda plats så
+// att alla beslut på sidan (chip, köpbar, gruppordning) är konsekventa.
+function stateOf(e: EventWithTicketTypes) {
+  return computeSalesState({
+    salesOpenAt: e.sales_open_at,
+    startsAt: e.starts_at,
+    soldCount: e.sold_count,
+    capacity: e.capacity,
+  })
+}
+
+const isEnded = (e: EventWithTicketTypes) => stateOf(e) === 'ended'
+
 // Tre tydliga tillstånd: till salu (fylld), släpps snart (streckad kant +
 // klocka), slutsålt (överstruken).
 // cta: gruppens enda speltid går att köpa - knappen säger då "Köp biljetter"
 // med tiden under, så det inte behövs någon gissning om vad knappen gör.
 function Showtime({ event, timeOnly = false, cta = false }: { event: EventWithTicketTypes; timeOnly?: boolean; cta?: boolean }) {
   const types = event.ticket_types ?? []
-  const salesState = computeSalesState({
-    salesOpenAt: event.sales_open_at,
-    soldCount: event.sold_count,
-    capacity: event.capacity,
-  })
+  const salesState = stateOf(event)
   const time = event.starts_at
     ? stockholm(event.starts_at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     : null
@@ -155,6 +164,18 @@ function Showtime({ event, timeOnly = false, cta = false }: { event: EventWithTi
       ? (time as string)
       : `${stockholm(event.starts_at, { weekday: 'short' }).replace('.', '')} ${stockholm(event.starts_at, { day: 'numeric', month: 'short' }).replace('.', '')} · ${time}`
     : 'Datum saknas'
+  // Har ägt rum: överstruken och grå, inte klickbar (samma stil som
+  // time-chip-off). Ingen "Få biljetter kvar" här.
+  if (salesState === 'ended') {
+    return (
+      <li>
+        <span className="time-chip time-chip-off time-chip-sold">
+          <span className="time-chip-label first-letter:uppercase">{label}</span>
+          <small>Har ägt rum</small>
+        </span>
+      </li>
+    )
+  }
   // Slutsålt med väntelista påslagen (2026-11): tiden leder till köpsidan,
   // där väntelisteformuläret visas.
   if (salesState === 'sold_out' && types.length > 0 && event.waitlist_enabled) {
@@ -217,7 +238,7 @@ function Showtime({ event, timeOnly = false, cta = false }: { event: EventWithTi
 function isBuyable(e: EventWithTicketTypes): boolean {
   return (
     (e.ticket_types ?? []).length > 0 &&
-    computeSalesState({ salesOpenAt: e.sales_open_at, soldCount: e.sold_count, capacity: e.capacity }) === 'open'
+    stateOf(e) === 'open'
   )
 }
 
@@ -252,9 +273,8 @@ function Feature({
 }) {
   const first = group[0]
   const organizer = organizerOf(first)
-  const allUpcoming = group.every(
-    (e) => computeSalesState({ salesOpenAt: e.sales_open_at, soldCount: e.sold_count, capacity: e.capacity }) === 'upcoming',
-  )
+  const live = group.filter((e) => !isEnded(e))
+  const allUpcoming = live.length > 0 && live.every((e) => stateOf(e) === 'upcoming')
   const opens = group
     .map((e) => e.sales_open_at)
     .filter((x): x is string => Boolean(x))
@@ -372,7 +392,12 @@ export function EventsPage() {
     }
   }, [])
 
-  const { featured, rest, notFound } = pickFeatured(groupShows(events ?? []), slug)
+  const { featured, rest, notFound } = pickFeatured(
+    // Föreställningar där alla tider har ägt rum hamnar sist (stabil
+    // sortering), så att kommande syns först.
+    groupShows(events ?? []).sort((a, b) => Number(a.every(isEnded)) - Number(b.every(isEnded))),
+    slug,
+  )
 
   // Byte av stor föreställning (klick i "Fler föreställningar" eller
   // bakåt/framåt i webbläsaren): till toppen, och fokus till rubriken så att
@@ -436,9 +461,8 @@ export function EventsPage() {
             {rest.map((group) => {
               const first = group[0]
               const organizer = organizerOf(first)
-              const allUpcoming = group.every(
-                (e) => computeSalesState({ salesOpenAt: e.sales_open_at, soldCount: e.sold_count, capacity: e.capacity }) === 'upcoming',
-              )
+              const live = group.filter((e) => !isEnded(e))
+              const allUpcoming = live.length > 0 && live.every((e) => stateOf(e) === 'upcoming')
               const opens = group
                 .map((e) => e.sales_open_at)
                 .filter((x): x is string => Boolean(x))

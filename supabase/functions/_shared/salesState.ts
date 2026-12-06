@@ -1,5 +1,7 @@
 // Ordern "Schemalagt biljettsläpp" (2026-10-03), 1.1. Försäljningsstatus
 // för ett event, i denna prioritetsordning:
+//   0. 'ended' om starts_at är satt och har passerat (föreställningen har
+//      börjat/ägt rum - gäller före allt annat)
 //   1. 'upcoming' om sales_open_at är satt och ligger i framtiden
 //   2. 'sold_out' om platserna är slut (delad pool, sold_count >= capacity)
 //   3. 'open' annars
@@ -10,15 +12,19 @@
 // frontend-motsvarighet i src/lib/salesState.ts (kan inte delas rakt av,
 // Deno-funktionerna och Vite-bundlen byggs separat) - håll de två i synk
 // för hand om logiken ändras.
-export type SalesState = 'upcoming' | 'sold_out' | 'open'
+export type SalesState = 'ended' | 'upcoming' | 'sold_out' | 'open'
 
 export function computeSalesState(params: {
   salesOpenAt: string | null
+  /** events.starts_at - när den är satt och har passerat är föreställningen
+   * 'ended'. Utelämnas den (public-embed, adminlistor) hoppas kontrollen över. */
+  startsAt?: string | null
   soldCount: number
   capacity: number
   now?: Date
 }): SalesState {
   const now = params.now ?? new Date()
+  if (params.startsAt && new Date(params.startsAt) <= now) return 'ended'
   if (params.salesOpenAt && new Date(params.salesOpenAt) > now) return 'upcoming'
   if (params.capacity > 0 && params.soldCount >= params.capacity) return 'sold_out'
   return 'open'

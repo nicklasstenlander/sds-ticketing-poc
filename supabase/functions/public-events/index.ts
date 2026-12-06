@@ -40,7 +40,7 @@ interface PublicEvent {
   // befintliga fält ovan ändras eller tas INTE bort (Squarespace-snutten
   // "Kommande evenemang" använder dem redan).
   sales_open_at: string | null
-  sales_state: 'upcoming' | 'sold_out' | 'open'
+  sales_state: 'ended' | 'upcoming' | 'sold_out' | 'open'
   // free_ticket_names (ordern "Förberedelse för CORE-appen" 2026-10-10, B)
   // - namn på biljettyper med price_ore=0, tom lista om inga. from_price_ore
   // samtidigt RÄTTAD i samma order: räknar nu bara BETALDA typer (se
@@ -121,6 +121,7 @@ Deno.serve(async (req: Request) => {
       sales_open_at: toIso8601Seconds(ev.sales_open_at),
       sales_state: computeSalesState({
         salesOpenAt: ev.sales_open_at,
+        startsAt: ev.starts_at,
         soldCount: ev.sold_count,
         capacity: ev.capacity,
         now,

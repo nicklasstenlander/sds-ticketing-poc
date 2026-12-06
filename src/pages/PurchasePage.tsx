@@ -189,11 +189,16 @@ export function PurchasePage() {
   const salesState = event
     ? computeSalesState({
         salesOpenAt: event.sales_open_at,
+        startsAt: event.starts_at,
         soldCount: event.sold_count,
         capacity: event.capacity,
         now: effectiveNow,
       })
     : null
+  // Föreställningen har börjat/ägt rum (eller servern har sagt EVENT_ENDED,
+  // t.ex. om köparens klocka går efter) - köpformuläret döljs helt.
+  const [endedByServer, setEndedByServer] = useState(false)
+  const ended = salesState === 'ended' || endedByServer
   const upcoming = salesState === 'upcoming'
 
   // Tickande klocka - bara medan nedräkningen faktiskt visas, för att inte
@@ -252,6 +257,7 @@ export function PurchasePage() {
           // blocket i handleSubmit) - samma orsak aldrig korrigerad.
           const freshState = computeSalesState({
             salesOpenAt: fresh.sales_open_at,
+            startsAt: fresh.starts_at,
             soldCount: fresh.sold_count,
             capacity: fresh.capacity,
             now: new Date(Date.now() + clockSkewMsRef.current),
@@ -388,7 +394,9 @@ export function PurchasePage() {
       // felmeddelande - "ett fel" hade sett ut som att något gått
       // sönder, när det bara är några sekunders väntan kvar.
       const code = err instanceof ApiError ? (err.body as { code?: string } | null)?.code : undefined
-      if (code === 'SALES_NOT_OPEN') {
+      if (code === 'EVENT_ENDED') {
+        setEndedByServer(true)
+      } else if (code === 'SALES_NOT_OPEN') {
         releaseTriggeredRef.current = false
         await fetchEventAndTickets()
       } else {
@@ -493,11 +501,16 @@ export function PurchasePage() {
             {event.description && <p className="whitespace-pre-line mt-3">{event.description}</p>}
             {/* Exakt antal platser visas INTE (önskemål 2026-10-04) - bara
                 "Slutsålt" eller "Få biljetter kvar" från 75% sålda. */}
-            {(soldOut || lowStock) && (
+            {!ended && (soldOut || lowStock) && (
               <div className={`badge ${soldOut ? 'badge-neutral' : 'badge-warning'}`}>{soldOut ? 'Slutsålt' : 'Få biljetter kvar'}</div>
             )}
           </div>
-      {upcoming && event.sales_open_at ? (
+      {ended ? (
+        <div className="card" role="status">
+          <p className="font-semibold mb-2 text-[var(--text)]">Den här föreställningen har redan ägt rum</p>
+          <p className="text-[var(--text-muted)] text-sm">Biljetter säljs inte längre. Titta på <a href="#/evenemang" className="underline">kommande föreställningar</a>.</p>
+        </div>
+      ) : upcoming && event.sales_open_at ? (
         <div className="card">
           <p className="sales-notice">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">

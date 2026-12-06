@@ -54,6 +54,7 @@ interface EmbedEvent {
   poster_portrait_url: string | null
   purchase_url: string
   sales_open_at: string | null
+  // Ingen startsAt skickas in från public-embed, så 'ended' kan inte uppstå här.
   sales_state: 'upcoming' | 'sold_out' | 'open'
 }
 
