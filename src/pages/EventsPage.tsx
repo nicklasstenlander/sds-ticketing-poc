@@ -275,7 +275,7 @@ function Feature({
   const organizer = organizerOf(first)
   const live = group.filter((e) => !isEnded(e))
   const allUpcoming = live.length > 0 && live.every((e) => stateOf(e) === 'upcoming')
-  const opens = group
+  const opens = live
     .map((e) => e.sales_open_at)
     .filter((x): x is string => Boolean(x))
     .sort()[0]
@@ -463,7 +463,7 @@ export function EventsPage() {
               const organizer = organizerOf(first)
               const live = group.filter((e) => !isEnded(e))
               const allUpcoming = live.length > 0 && live.every((e) => stateOf(e) === 'upcoming')
-              const opens = group
+              const opens = live
                 .map((e) => e.sales_open_at)
                 .filter((x): x is string => Boolean(x))
                 .sort()[0]
