@@ -3,15 +3,19 @@
 // salesState.ts - koden kan INTE delas rakt av (Deno-funktionerna och
 // Vite-bundlen byggs separat, inget monorepo-delat lib finns i projektet),
 // så håll de två implementationerna i synk för hand om logiken ändras.
-export type SalesState = 'upcoming' | 'sold_out' | 'open'
+export type SalesState = 'ended' | 'upcoming' | 'sold_out' | 'open'
 
 export function computeSalesState(params: {
   salesOpenAt: string | null
+  /** events.starts_at - när den är satt och har passerat är föreställningen
+   * 'ended'. Utelämnas den (public-embed, adminlistor) hoppas kontrollen över. */
+  startsAt?: string | null
   soldCount: number
   capacity: number
   now?: Date
 }): SalesState {
   const now = params.now ?? new Date()
+  if (params.startsAt && new Date(params.startsAt) <= now) return 'ended'
   if (params.salesOpenAt && new Date(params.salesOpenAt) > now) return 'upcoming'
   if (params.capacity > 0 && params.soldCount >= params.capacity) return 'sold_out'
   return 'open'

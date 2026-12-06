@@ -246,6 +246,17 @@ Deno.serve(async (req: Request) => {
     )
   }
 
+  // Föreställningen har börjat/ägt rum: stäng försäljningen. Ligger FÖRE
+  // kapacitetsreservationen och alla Stripe-anrop av samma skäl som
+  // sales_open_at-spärren ovan - en gammal länk eller flik får inte kunna
+  // köpa biljetter till något som redan hänt.
+  if (event.starts_at && new Date(event.starts_at) <= new Date()) {
+    return jsonResponse(
+      { error: 'Den här föreställningen har redan ägt rum.', code: 'EVENT_ENDED' },
+      409,
+    )
+  }
+
   // Stripe Connect-spärr (Tilläggsordern 2026-08-06, "Stripe Connect -
   // eget underkonto per arrangör"), ordertextens avsnitt 4: ett sista
   // skyddsnät utöver publiceringsspärren i admin-update-event, ifall
