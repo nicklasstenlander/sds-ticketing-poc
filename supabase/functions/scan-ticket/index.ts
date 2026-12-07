@@ -14,7 +14,20 @@
 //              ticket_is_free: boolean | null,
 //              order_summary: { name: string, qty: number }[] | null,
 //              checked_in_at: string | null,
-//              message: string | null }
+//              message: string | null,
+//              group_size: number | null,
+//              group_remaining: number | null }
+//
+// "group_size"/"group_remaining" ("Släpp in hela gruppen", 2026-12-07) -
+// TVÅ NYA, ADDITIVA fält, alltid med (null när de inte används, dvs för
+// allt utom ok/duplicate). group_size = antal biljetter i samma order PÅ
+// SAMMA EVENT som inte är void; group_remaining = hur många av dem som
+// fortfarande är 'valid' EFTER den här skanningen. Befintliga fält och
+// result ändras inte - gamla appversioner ignorerar de nya nycklarna.
+//
+// En 'duplicate' för en biljett som checkats in via admit-group får
+// message "Insläppt med gruppen kl HH:MM" (se admit-group/index.ts), så
+// personalen ser att en eftersläntrare faktiskt släpptes in med gruppen.
 //
 // "message" (ordern "Före försäljning" 2026-10-05, 1.2) är ETT NYTT,
 // ADDITIVT fält - inget nytt "result"-värde läggs till (IOS_HANDOFF.md
@@ -58,7 +71,13 @@ import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { bearerTokenFrom, timingSafeEqual } from '../_shared/adminToken.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { toIso8601Seconds } from '../_shared/time.ts'
-import { buildTicketTypeInfo, determineScanOutcome, type OrderItemForScan } from './determineScanOutcome.ts'
+import {
+  buildTicketTypeInfo,
+  computeGroupCounts,
+  determineScanOutcome,
+  groupAdmitMessage,
+  type OrderItemForScan,
+} from './determineScanOutcome.ts'
 
 /** PostgREST kan ge en inbäddad relation som objekt eller array beroende
  * på version/frågeform - samma normalisering som stripe-webhook/index.ts
@@ -153,6 +172,8 @@ Deno.serve(async (req: Request) => {
       order_summary: null,
       checked_in_at: null,
       message: null,
+      group_size: null,
+      group_remaining: null,
     })
   }
 
@@ -237,11 +258,43 @@ Deno.serve(async (req: Request) => {
     checkedInAtResponse = toIso8601Seconds(ticket.checked_in_at)
   }
 
-  await supabase.from('ticket_scans').insert({
-    ticket_id: ticket.id,
-    device,
-    result: outcome.result,
-  })
+  // Gruppräkningen och scan-loggen körs PARALLELLT (varje DB-anrop kostar
+  // ~0,6 s, se core_event_stats-migrationen) - gruppfrågan läser tickets,
+  // loggraden skriver ticket_scans, så de påverkar inte varandra. Statusarna
+  // hämtas EFTER ev. incheckning ovan, så den skannade biljetten redan är
+  // 'checked_in' i svaret på "hur många återstår".
+  const wantsGroupInfo = outcome.result === 'ok' || outcome.result === 'duplicate'
+  const [, groupRes, groupScanRes] = await Promise.all([
+    supabase.from('ticket_scans').insert({
+      ticket_id: ticket.id,
+      device,
+      result: outcome.result,
+    }),
+    wantsGroupInfo
+      ? supabase.from('tickets').select('status').eq('order_id', ticket.order_id).eq('event_id', ticket.event_id)
+      : Promise.resolve(null),
+    outcome.result === 'duplicate'
+      ? supabase.from('ticket_scans').select('id').eq('ticket_id', ticket.id).eq('result', 'group_ok').limit(1)
+      : Promise.resolve(null),
+  ])
+
+  let groupSize: number | null = null
+  let groupRemaining: number | null = null
+  if (groupRes) {
+    if (groupRes.error) {
+      console.error('Kunde inte hämta gruppen för scan-ticket', ticket.order_id, groupRes.error.message)
+    } else {
+      const counts = computeGroupCounts((groupRes.data ?? []).map((t) => t.status as string))
+      groupSize = counts.group_size
+      groupRemaining = counts.group_remaining
+    }
+  }
+
+  // Redan incheckad via "Släpp in hela gruppen"? Då förklarar message det.
+  let message = outcome.message
+  if (outcome.result === 'duplicate' && groupScanRes && !groupScanRes.error && (groupScanRes.data ?? []).length > 0) {
+    message = groupAdmitMessage(checkedInAtResponse)
+  }
 
   return jsonResponse({
     result: outcome.result,
@@ -251,6 +304,8 @@ Deno.serve(async (req: Request) => {
     ticket_is_free: ticketIsFree,
     order_summary: orderSummary,
     checked_in_at: checkedInAtResponse,
-    message: outcome.message,
+    message,
+    group_size: groupSize,
+    group_remaining: groupRemaining,
   })
 })

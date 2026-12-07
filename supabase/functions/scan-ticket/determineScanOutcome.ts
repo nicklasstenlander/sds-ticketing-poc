@@ -169,3 +169,32 @@ export function buildTicketTypeInfo(params: {
         : null,
   }
 }
+
+// === Gruppincheckning ("Släpp in hela gruppen", 2026-12-07) ===
+//
+// Rena hjälpfunktioner, skilda från DB-anropen i index.ts (samma motiv som
+// ovan: testbara utan Supabase, se scripts/check-admit-group.test.mjs).
+
+/** group_size = ordens biljetter på samma event som inte är 'void';
+ * group_remaining = hur många av dem som fortfarande är 'valid'
+ * (inte incheckade). Anroparen ska ha hämtat statusarna EFTER att den
+ * skannade biljetten eventuellt checkats in. */
+export function computeGroupCounts(statuses: string[]): { group_size: number; group_remaining: number } {
+  return {
+    group_size: statuses.filter((s) => s !== 'void').length,
+    group_remaining: statuses.filter((s) => s === 'valid').length,
+  }
+}
+
+/** "Insläppt med gruppen kl 14:22" - klockslaget i Europe/Stockholm
+ * oavsett serverns tidszon (Deno Deploy kör UTC). */
+export function groupAdmitMessage(checkedInAtIso: string | null): string {
+  if (!checkedInAtIso) return 'Insläppt med gruppen'
+  const time = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/Stockholm',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(new Date(checkedInAtIso))
+  return `Insläppt med gruppen kl ${time}`
+}

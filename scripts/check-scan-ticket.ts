@@ -526,6 +526,8 @@ function validateScanResponseShape(value: unknown): string[] {
     'order_summary',
     'checked_in_at',
     'message',
+    'group_size',
+    'group_remaining',
   ]
   const actualKeys = Object.keys(obj).sort()
   const expectedSorted = [...expectedKeys].sort()
@@ -540,6 +542,13 @@ function validateScanResponseShape(value: unknown): string[] {
   for (const key of ['holder_name', 'event_title', 'ticket_type', 'checked_in_at', 'message']) {
     const v = obj[key]
     if (v !== null && typeof v !== 'string') errors.push(`${key} måste vara text eller null, fick ${JSON.stringify(v)}`)
+  }
+
+  for (const key of ['group_size', 'group_remaining']) {
+    const v = obj[key]
+    if (v !== null && !(typeof v === 'number' && Number.isInteger(v) && v >= 0)) {
+      errors.push(`${key} måste vara ett heltal >= 0 eller null, fick ${JSON.stringify(v)}`)
+    }
   }
 
   if (obj.ticket_is_free !== null && typeof obj.ticket_is_free !== 'boolean') {

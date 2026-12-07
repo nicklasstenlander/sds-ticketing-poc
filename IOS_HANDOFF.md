@@ -114,7 +114,9 @@ Svar:
     { "name": "Barn 0–3 år", "qty": 1 }
   ],
   "checked_in_at": "2026-05-10T17:58:03Z",
-  "message": null
+  "message": null,
+  "group_size": 3,
+  "group_remaining": 2
 }
 ```
 
@@ -122,6 +124,38 @@ Svar:
 (redan incheckad tidigare, på RÄTT föreställning - `checked_in_at` visar
 ORIGINALTIDEN, inte scan-tillfället), eller `"invalid"` (okänd/
 annullerad kod, inställd föreställning, eller fel föreställning).
+
+**`group_size`/`group_remaining` ("Släpp in hela gruppen", 2026-12-07) -
+TVÅ NYA fält, alltid med i svaret (`null` för allt utom `ok`/`duplicate`).
+`group_size` = antal biljetter i SAMMA order på SAMMA event som inte är
+`void`. `group_remaining` = hur många av dem som fortfarande är `valid`
+(inte incheckade) EFTER den här skanningen. Gamla appversioner ignorerar
+fälten. En `duplicate` för en biljett som checkats in via `admit-group`
+får `message` = `"Insläppt med gruppen kl 14:22"` (Europe/Stockholm).**
+
+### admit-group (ny, 2026-12-07)
+
+```
+POST https://<project-ref>.supabase.co/functions/v1/admit-group
+Authorization: Bearer <SCANNER_BEARER_TOKEN>
+{ "ticket_code": "...", "device": "iPhone Entré 1", "event_id": "<uuid>" }
+```
+
+`event_id` är OBLIGATORISKT (400 utan). Checkar in alla `valid`-biljetter i
+den skannade biljettens order på samma event (`checked_in_by` = `device`);
+`void`, redan incheckade och biljetter på andra event rörs aldrig. Allt i en
+databastransaktion (`admit_group()`). Svar 200:
+`{ "admitted": 2, "group_size": 3, "checked_in_total": 3 }`.
+Nekas med `{ "error", "code" }`: `404 TICKET_NOT_FOUND`, och `409` för
+`WRONG_EVENT`, `ARCHIVED`, `EVENT_CANCELLED`, `ORDER_CANCELLED`,
+`TICKET_VOID` samt `NOT_CHECKED_IN` (den skannade biljetten måste själv
+vara incheckad först).
+
+Loggning: en rad per gruppincheckad biljett i `ticket_scans` med
+`result = 'group_ok'` och `via_ticket_id` = den skannade biljetten.
+**Kod som räknar `ticket_scans.result = 'ok'` måste även räkna
+`'group_ok'`** (list-events och core_event_stats räknar redan
+`tickets.status = 'checked_in'` och påverkas inte).
 
 **`ticket_type`/`ticket_is_free`/`order_summary` (ordern "Skannern ska
 visa vilken typ av biljett som skannas", 2026-10-07, A2) - TRE NYA fält,
