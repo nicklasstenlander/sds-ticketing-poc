@@ -571,14 +571,44 @@ konton för Moon Movements AB. Sätt dem som Supabase secrets när de riktiga
 kontona är klara:
 
 ```bash
-supabase secrets set SIE_ACCOUNT_RECEIVABLE=1580   # avräkningskonto (Stripe)
+supabase secrets set SIE_ACCOUNT_CLEARING=1581     # avräkningskonto Stripe (1581 från december 2026; äldre namn SIE_ACCOUNT_RECEIVABLE läses som reserv)
+supabase secrets set SIE_ACCOUNT_STRIPE_FEES=6570  # Stripe-avgifter (läget "Stripe-avgifter")
 supabase secrets set SIE_ACCOUNT_REVENUE=3003       # biljettintäkter
 supabase secrets set SIE_ACCOUNT_VAT_6=2631         # utgående moms 6 %
 supabase secrets set SIE_ACCOUNT_VAT_12=2621        # utgående moms 12 %
 supabase secrets set SIE_ACCOUNT_VAT_25=2611        # utgående moms 25 %
 ```
 
-Om ingen av dessa sätts används default-värdena ovan automatiskt.
+Om ingen av dessa sätts används default-värdena ovan automatiskt
+(avräkningskontot faller då tillbaka på 1580).
+
+### #RAR och räkenskapsår
+
+`#RAR 0` är Moon Movements AB:s räkenskapsår enligt Fortnox, se
+`supabase/functions/_shared/fiscalYear.ts`: 2026-04-01 – 2026-12-31
+(förkortat), därefter kalenderår. En export vars verifikationer hamnar i
+två räkenskapsår nekas (422) - dela upp perioden vid årsskiftet.
+
+### Stripe-avgifter (scope=payouts)
+
+`export-sales?format=json&scope=payouts&from=ÅÅÅÅ-MM-DD&to=ÅÅÅÅ-MM-DD`
+hämtar arrangörens betalda Stripe-utbetalningar med `arrival_date` i
+perioden (svensk tid) - Connect-kontot för `payment_mode='connect'`,
+plattformskontot för `'direct'` (SDS) - och alla balanstransaktioner i
+varje utbetalning (`balance_transactions?payout=`, paginerat). En
+verifikation per utbetalning, daterad `arrival_date`, text
+"Stripe-avgifter po_…": debet `SIE_ACCOUNT_STRIPE_FEES` (6570) / kredit
+`SIE_ACCOUNT_CLEARING` (1581), avgiften utan moms. Ingen rad mot 1930 -
+bankkopplingen bokar utbetalningen. Svaret innehåller sammanställningen
+per utbetalning (till bank, köp, återbetalningar, avgifter) och SIE-filen
+(base64); admin-UI:t visar tabellen och laddar ner filen.
+
+Exporten nekas (422, med `details` som listar varje post) om en
+utbetalning innehåller andra transaktionstyper än köp
+(`charge`/`payment`) och återbetalningar (`refund`/`payment_refund`),
+andra avgiftstyper än `stripe_fee`, är manuell eller ej avstämd hos
+Stripe, eller om köp − återbetalningar − avgifter inte är exakt
+utbetalningens belopp. Kontroller: `deno run scripts/check-stripe-fees-export.ts`.
 
 ## 10. Redigera och radera event
 

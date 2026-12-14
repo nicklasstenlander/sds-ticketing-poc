@@ -23,6 +23,15 @@
 // GET export-sales?format=csv&scope=range&from=2026-01-01&to=2026-01-31
 // GET export-sales?format=csv&scope=event&event_id=<uuid>
 // GET export-sales?format=sie&scope=...   (samma tre lägen)
+// GET export-sales?format=json&scope=payouts&from=2026-11-09&to=2026-12-14
+// GET export-sales?format=sie&scope=payouts&from=...&to=...
+//
+// scope=payouts ("Stripe-avgifter", ordern 2026-12-14): en verifikation per
+// Stripe-utbetalning med arrival_date i perioden, debet
+// SIE_ACCOUNT_STRIPE_FEES (6570) / kredit SIE_ACCOUNT_CLEARING (1581).
+// format=json ger sammanställningen per utbetalning plus SIE-filen
+// (base64) i samma svar, så UI:t kan visa tabellen bredvid filen utan att
+// hämta från Stripe två gånger. Se stripeFees.ts.
 //
 // Datumtolkning: "day"/"range" filtrerar på orders.paid_at mot svensk
 // midnatt (Europe/Stockholm, med sommar-/vintertid) för angivna datum, och
@@ -38,6 +47,10 @@ import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { encodeCp437 } from '../_shared/cp437.ts'
 import { splitArchivedTestItems } from '../_shared/archiveExport.ts'
 import { stockholmWallClockToUtcIso } from '../_shared/stockholmTime.ts'
+import { sieRarLine } from '../_shared/fiscalYear.ts'
+import { createStripeClient } from '../_shared/stripe.ts'
+import { stripeAccountForLinks } from '../_shared/stripeLinks.ts'
+import { buildFeesSie, fetchPayoutsWithTransactions, summarizePayout, type PayoutSummary } from './stripeFees.ts'
 
 interface OrderItemRow {
   id: string
@@ -90,9 +103,13 @@ interface SaleRow {
 // bokföringslogiken. Sätts som Supabase secrets/env-variabler om Moon
 // Movements riktiga kontoplan skiljer sig från default-värdena nedan (som
 // är exempel från Tilläggsordern, inte bekräftade riktiga konton).
+// Avräkningskontot läses från SIE_ACCOUNT_CLEARING (1581 sedan december
+// 2026), med det äldre namnet SIE_ACCOUNT_RECEIVABLE som reserv. Samma
+// konto krediteras av Stripe-avgifterna i scope=payouts.
 function accountConfig() {
   return {
-    receivable: Deno.env.get('SIE_ACCOUNT_RECEIVABLE') ?? '1580',
+    receivable: Deno.env.get('SIE_ACCOUNT_CLEARING') ?? Deno.env.get('SIE_ACCOUNT_RECEIVABLE') ?? '1580',
+    stripeFees: Deno.env.get('SIE_ACCOUNT_STRIPE_FEES') ?? '6570',
     revenue: Deno.env.get('SIE_ACCOUNT_REVENUE') ?? '3003',
     vat: {
       6: Deno.env.get('SIE_ACCOUNT_VAT_6') ?? '2631',
@@ -224,7 +241,11 @@ function nextDay(dateStr: string): string {
   return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
 }
 
-function buildSie(rows: SaleRow[]): string {
+function sieGenDate(): string {
+  return stockholmDateFmt.format(new Date()).replace(/-/g, '')
+}
+
+function buildSie(rows: SaleRow[], fallbackDate: string): { ok: true; sie: string } | { ok: false; error: string } {
   const cfg = accountConfig()
 
   // En verifikation per (dag, betalsätt, momssats), nu på order_items-
@@ -250,21 +271,23 @@ function buildSie(rows: SaleRow[]): string {
     if (acct) accountLines.push(`#KONTO ${acct} "Utgående moms ${vatRate}%"`)
   }
 
-  const now = new Date()
-  const genDate = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(now.getUTCDate()).padStart(2, '0')}`
-
-  const years = rows.map((r) => Number(sieDate(r.paidAt).slice(0, 4)))
-  const minYear = years.length ? Math.min(...years) : now.getUTCFullYear()
-  const maxYear = years.length ? Math.max(...years) : now.getUTCFullYear()
+  // #RAR 0 = bolagets räkenskapsår (_shared/fiscalYear.ts), inte
+  // kalenderåren som förekommer. Nollbeloppsgrupperna nedan påverkar inte
+  // vilket år filen gäller, bara de verifikationer som faktiskt skrivs.
+  const verDates = [...groups.entries()]
+    .filter(([, g]) => g.reduce((sum, r) => sum + r.bruttoOre, 0) !== 0)
+    .map(([key]) => key.split('|')[0])
+  const rar = sieRarLine(verDates, fallbackDate)
+  if (!rar.ok) return rar
 
   const header = [
     '#FLAGGA 0',
     '#PROGRAM "SDS Biljetter" 1.0',
     '#FORMAT PC8',
-    `#GEN ${genDate}`,
+    `#GEN ${sieGenDate()}`,
     '#SIETYP 4',
     '#FNAMN "Moon Movements AB"',
-    `#RAR 0 ${minYear}0101 ${maxYear}1231`,
+    rar.line,
     ...accountLines,
   ]
 
@@ -309,7 +332,119 @@ function buildSie(rows: SaleRow[]): string {
     serial += 1
   }
 
-  return [...header, '', ...verifications, ''].join('\n')
+  return { ok: true, sie: [...header, '', ...verifications, ''].join('\n') }
+}
+
+function isIsoDate(value: string | null): value is string {
+  return !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))
+}
+
+function base64(bytes: Uint8Array): string {
+  let binary = ''
+  for (const b of bytes) binary += String.fromCharCode(b)
+  return btoa(binary)
+}
+
+// scope=payouts - "Stripe-avgifter". Se stripeFees.ts för kontrollerna.
+async function handlePayouts(url: URL, format: string, organizerId: string): Promise<Response> {
+  const from = url.searchParams.get('from')
+  const to = url.searchParams.get('to')
+  if (!isIsoDate(from) || !isIsoDate(to) || from > to) {
+    return jsonResponse({ error: 'from och to krävs (ÅÅÅÅ-MM-DD) för scope=payouts.' }, 400)
+  }
+
+  const supabase = createAdminClient()
+  const { data: organizer, error: orgError } = await supabase
+    .from('organizers')
+    .select('id, payment_mode, stripe_account_id')
+    .eq('id', organizerId)
+    .single()
+  if (orgError || !organizer) {
+    return jsonResponse({ error: `Databasfel: ${orgError?.message ?? 'arrangören saknas'}` }, 500)
+  }
+  // Samma val av Stripe-konto som betalningslänkarna: arrangörens
+  // Connect-konto för 'connect', plattformskontot för 'direct' (SDS).
+  const stripeAccount = stripeAccountForLinks(organizer)
+  if (organizer.payment_mode !== 'direct' && !stripeAccount) {
+    return jsonResponse({ error: 'Arrangören har inget anslutet Stripe-konto.' }, 409)
+  }
+
+  const fromSec = Math.floor(Date.parse(stockholmMidnightUtcIso(from)) / 1000)
+  const toSec = Math.floor(Date.parse(stockholmMidnightUtcIso(nextDay(to))) / 1000)
+
+  let fetched
+  try {
+    fetched = await fetchPayoutsWithTransactions(createStripeClient(), fromSec, toSec, stripeAccount ?? undefined)
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    return jsonResponse({ error: `Kunde inte hämta utbetalningar från Stripe: ${message}` }, 502)
+  }
+
+  const summaries: PayoutSummary[] = []
+  const problems: string[] = []
+  for (const { payout, txns } of fetched) {
+    const result = summarizePayout(payout, txns)
+    if (result.ok) summaries.push(result.summary)
+    else problems.push(...result.problems)
+  }
+  if (problems.length > 0) {
+    return jsonResponse(
+      { error: 'Exporten nekades: utbetalningarna innehåller poster som inte går att bokföra automatiskt.', details: problems },
+      422,
+    )
+  }
+  summaries.sort((a, b) => a.date.localeCompare(b.date) || a.payoutId.localeCompare(b.payoutId))
+
+  const verDates = summaries.filter((s) => s.feesOre !== 0).map((s) => s.date)
+  const rar = sieRarLine(verDates, from.replace(/-/g, ''))
+  if (!rar.ok) return jsonResponse({ error: rar.error }, 422)
+
+  const cfg = accountConfig()
+  const sie = buildFeesSie(summaries, { clearing: cfg.receivable, fees: cfg.stripeFees }, rar.line, sieGenDate())
+  const body = encodeCp437(sie)
+  const filename = `stripe-avgifter-${from}-${to}.se`
+
+  if (format === 'json') {
+    const totals = summaries.reduce(
+      (t, s) => ({
+        payoutOre: t.payoutOre + s.payoutOre,
+        purchasesOre: t.purchasesOre + s.purchasesOre,
+        refundsOre: t.refundsOre + s.refundsOre,
+        feesOre: t.feesOre + s.feesOre,
+      }),
+      { payoutOre: 0, purchasesOre: 0, refundsOre: 0, feesOre: 0 },
+    )
+    return jsonResponse({
+      payouts: summaries.map((s) => ({
+        payout_id: s.payoutId,
+        date: `${s.date.slice(0, 4)}-${s.date.slice(4, 6)}-${s.date.slice(6, 8)}`,
+        payout_ore: s.payoutOre,
+        purchases_ore: s.purchasesOre,
+        refunds_ore: s.refundsOre,
+        fees_ore: s.feesOre,
+        purchase_count: s.purchaseCount,
+        refund_count: s.refundCount,
+      })),
+      totals: {
+        payout_ore: totals.payoutOre,
+        purchases_ore: totals.purchasesOre,
+        refunds_ore: totals.refundsOre,
+        fees_ore: totals.feesOre,
+      },
+      accounts: { fees: cfg.stripeFees, clearing: cfg.receivable },
+      sie_filename: filename,
+      sie_base64: base64(body),
+    })
+  }
+
+  return new Response(body, {
+    status: 200,
+    headers: {
+      ...corsHeaders,
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+    },
+  })
 }
 
 await instrumentEdgeFunctions()
@@ -331,11 +466,18 @@ Deno.serve(async (req: Request) => {
   const format = url.searchParams.get('format')
   const scope = url.searchParams.get('scope')
 
+  if (scope === 'payouts') {
+    if (format !== 'sie' && format !== 'json') {
+      return jsonResponse({ error: 'format måste vara "sie" eller "json" för scope=payouts.' }, 400)
+    }
+    return handlePayouts(url, format, auth.organizerId)
+  }
+
   if (format !== 'csv' && format !== 'sie') {
     return jsonResponse({ error: 'format måste vara "csv" eller "sie".' }, 400)
   }
   if (scope !== 'day' && scope !== 'range' && scope !== 'event') {
-    return jsonResponse({ error: 'scope måste vara "day", "range" eller "event".' }, 400)
+    return jsonResponse({ error: 'scope måste vara "day", "range", "event" eller "payouts".' }, 400)
   }
 
   const supabase = createAdminClient()
@@ -428,8 +570,12 @@ Deno.serve(async (req: Request) => {
     })
   }
 
-  const sie = buildSie(rows)
-  const body = encodeCp437(sie)
+  const fallbackDate = (
+    url.searchParams.get('date') ?? url.searchParams.get('from') ?? stockholmDateFmt.format(new Date())
+  ).replace(/-/g, '')
+  const built = buildSie(rows, fallbackDate)
+  if (!built.ok) return jsonResponse({ error: built.error }, 422)
+  const body = encodeCp437(built.sie)
   return new Response(body, {
     status: 200,
     headers: {
