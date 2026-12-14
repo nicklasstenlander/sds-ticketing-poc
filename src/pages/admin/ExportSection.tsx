@@ -172,8 +172,9 @@ export function ExportSection({ events }: { events: AdminEventRow[] }) {
       {scope === 'payouts' && (
         <p className="text-sm text-[var(--text-muted)] mb-4">
           En verifikation per Stripe-utbetalning som kom fram till banken under perioden: avgifterna
-          debet 6570 / kredit 1581, utan moms. Själva utbetalningen bokas av bankkopplingen, så
-          filen har ingen rad mot 1930. Stäm av bankbokningarna mot sammanställningen nedan.
+          debet avgiftskontot / kredit avräkningskontot, utan moms. Själva utbetalningen bokas av
+          bankkopplingen, så filen har ingen rad mot bankkontot. Stäm av bankbokningarna mot
+          sammanställningen nedan.
         </p>
       )}
 
@@ -308,7 +309,8 @@ export function ExportSection({ events }: { events: AdminEventRow[] }) {
           )}
           <p className="mt-2 text-xs text-[var(--text-muted)]">
             Belopp i kronor. Köp − återbetalningar − avgifter = till bank, kontrollerat på öret för varje
-            utbetalning. {feesResult.sie_filename} har laddats ner.
+            utbetalning. Kontering: debet {feesResult.accounts.fees} / kredit {feesResult.accounts.clearing}.{' '}
+            {feesResult.sie_filename} har laddats ner.
           </p>
         </div>
       )}
