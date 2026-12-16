@@ -398,6 +398,23 @@ async function handleCheckoutExpired(session: Stripe.Checkout.Session): Promise<
 // plattformsleveranser (payment_mode='direct', t.ex. SDS). Behövs bara för
 // reservuppslaget (findOrderIdForRefund) - stripe_payment_intent_id-
 // kolumnen är kontofri, den är redan vår egen rad.
+// Avbokar de betalda delar som brutits ut ur rotordern (admin-split-order).
+// Kastar vid databasfel, precis som cancelPaidOrder - då svarar webhooken
+// 500 och Stripe försöker igen, och cancel_paid_order är idempotent för
+// det som redan hunnit avbokas.
+async function cancelSplitParts(supabase: ReturnType<typeof createAdminClient>, rootOrderId: string): Promise<void> {
+  const { data: parts, error } = await supabase
+    .from('orders')
+    .select('id')
+    .eq('split_from_order_id', rootOrderId)
+    .eq('status', 'paid')
+  if (error) throw new Error(`Kunde inte hämta delade ordrar: ${error.message}`)
+  for (const part of parts ?? []) {
+    const partResult = await cancelPaidOrder(supabase, part.id)
+    console.log('charge.refunded (full) -> delad order', part.id, partResult.cancelled ? 'avbokad' : 'redan avbokad')
+  }
+}
+
 async function handleChargeRefunded(charge: Stripe.Charge, connectedAccountId: string | null, tick: Tick = () => {}): Promise<void> {
   const paymentIntentId = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id
   if (!paymentIntentId) {
@@ -438,6 +455,14 @@ async function handleChargeRefunded(charge: Stripe.Charge, connectedAccountId: s
   const result = await cancelPaidOrder(supabase, orderId)
   tick('cancel_paid_order')
   console.log('charge.refunded (full) ->', orderId, result.cancelled ? 'avbokad' : 'redan avbokad/fel status sedan innan')
+
+  // Delade ordrar (admin-split-order, 2026-12): betalningen sitter bara på
+  // roten, de utbrutna delarna pekar hit via split_from_order_id. En full
+  // återbetalning gäller hela köpet - avboka därför delarna också, med
+  // samma idempotenta cancel_paid_order. Inget eget köparmejl för delarna:
+  // återbetalningsmejlet nedan gäller hela betalningen.
+  await cancelSplitParts(supabase, orderId)
+  tick('cancel_split_parts')
 
   // Köparmejl (ordern "Skicka mejl till köparen vid full återbetalning"
   // 2026-11). Bara när DEN HÄR händelsen faktiskt avbokade ordern
