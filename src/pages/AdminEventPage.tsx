@@ -12,6 +12,7 @@ import { confirmDialog } from '../lib/confirmDialog'
 import { compressPoster } from '../lib/posterCompression'
 import { WaitlistSection } from './admin/WaitlistSection'
 import { MoveOrderPanel } from './admin/MoveOrderPanel'
+import { SplitOrderPanel } from './admin/SplitOrderPanel'
 import { OrderDetailPanel } from './admin/OrderDetailPanel'
 
 interface AdminEventTicketsResponse {
@@ -164,7 +165,13 @@ export function AdminEventPage() {
           />
 
           <div role="tabpanel" id="event-panel-orders" aria-labelledby="event-tab-orders" hidden={tab !== 'orders'}>
-            <OrdersSection orders={data.orders} tickets={data.tickets} event={data.event} onChange={load} />
+            <OrdersSection
+              orders={data.orders}
+              tickets={data.tickets}
+              ticketTypes={data.ticket_types}
+              event={data.event}
+              onChange={load}
+            />
           </div>
 
           <div role="tabpanel" id="event-panel-waitlist" aria-labelledby="event-tab-waitlist" hidden={tab !== 'waitlist'}>
@@ -474,11 +481,13 @@ function toOrderDetail(order: AdminOrderRow, event: EventRow): RecentOrderRow {
 function OrdersSection({
   orders,
   tickets,
+  ticketTypes,
   event,
   onChange,
 }: {
   orders: AdminOrderRow[]
   tickets: TicketRow[]
+  ticketTypes: TicketTypeRow[]
   event: EventRow
   onChange: () => Promise<void>
 }) {
@@ -507,6 +516,9 @@ function OrdersSection({
   // Flytta order (2026-11) - panelen är öppen för den här ordern.
   const [moveOrder, setMoveOrder] = useState<AdminOrderRow | null>(null)
   const [moveMessage, setMoveMessage] = useState<string | null>(null)
+  // Dela order (2026-12) - panelen är öppen för den här ordern. Beskedet
+  // visas i samma ruta som flyttens (moveMessage).
+  const [splitOrder, setSplitOrder] = useState<AdminOrderRow | null>(null)
   // Orderpanelen (2026-11-30) - id i stället för en kopia av raden, så
   // panelen visar färsk data efter t.ex. arkivering/avbokning (onChange
   // laddar om orders), och stängs av sig själv om ordern flyttats bort.
@@ -720,6 +732,11 @@ function OrdersSection({
                         </button>
                         <div className="text-xs text-slate-400">{order.buyer_email}</div>
                         <div className="text-xs text-slate-300 font-mono">{order.id}</div>
+                        {order.split_from_order_id && (
+                          <div className="text-xs text-[var(--text-muted)]" title={`Delad från order ${order.split_from_order_id}`}>
+                            Delad från {order.split_from_order_id.slice(0, 8)}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-2">{ORDER_STATUS_LABEL[order.status]}</td>
                       <td className="px-4 py-2">{order.ticket_qty}</td>
@@ -782,6 +799,11 @@ function OrdersSection({
                                 <button type="button" onClick={() => setMoveOrder(order)} className="text-xs underline">
                                   Flytta
                                 </button>
+                                {tickets.filter((t) => t.order_id === order.id && t.status !== 'void').length > 1 && (
+                                  <button type="button" onClick={() => setSplitOrder(order)} className="text-xs underline">
+                                    Dela
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => handleCancelOrder(order)}
@@ -849,6 +871,18 @@ function OrdersSection({
         onClose={() => setMoveOrder(null)}
         onMoved={async (message) => {
           setMoveOrder(null)
+          setMoveMessage(message)
+          await onChange()
+        }}
+      />
+      <SplitOrderPanel
+        order={splitOrder}
+        event={event}
+        tickets={tickets}
+        ticketTypes={ticketTypes}
+        onClose={() => setSplitOrder(null)}
+        onSplit={async (message) => {
+          setSplitOrder(null)
           setMoveMessage(message)
           await onChange()
         }}

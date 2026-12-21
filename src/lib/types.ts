@@ -115,6 +115,9 @@ export interface AdminOrderRow {
   stripe_payment_intent_id: string | null
   stripe_url: string | null
   items: RecentOrderItem[]
+  // Dela order (2026-12): satt när ordern brutits ut ur en annan order -
+  // pekar på ursprungsordern (den med Stripe-betalningen).
+  split_from_order_id: string | null
 }
 
 export interface TicketTypeRow {

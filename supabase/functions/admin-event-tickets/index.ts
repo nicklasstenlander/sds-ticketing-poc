@@ -21,6 +21,10 @@
 // discount_amount_ore, stripe_payment_intent_id, stripe_url, items) så att
 // Ordrar-fliken kan öppna samma OrderDetailPanel som Dashboard. stripe_url
 // byggs med _shared/stripeLinks.ts - samma helper som admin-recent-orders.
+//
+// split_from_order_id (2026-12, admin-split-order): satt på en order som
+// brutits ut ur en annan - admin visar den som "Delad". Kräver migrationen
+// 20261221220158_split_paid_order.sql.
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { resolveOrganizer } from '../_shared/organizerAuth.ts'
@@ -96,7 +100,7 @@ Deno.serve(async (req: Request) => {
   const { data: orders, error: ordersError } = await supabase
     .from('orders')
     .select(
-      'id, buyer_name, buyer_email, status, created_at, paid_at, total_ore, price_ore, qty, discount_amount_ore, stripe_payment_intent_id, confirmation_email_sent_at, archived_at, archived_by, archived_reason, terms_version, order_items(qty, unit_price_ore, vat_rate, ticket_types(name))',
+      'id, buyer_name, buyer_email, status, created_at, paid_at, total_ore, price_ore, qty, discount_amount_ore, stripe_payment_intent_id, confirmation_email_sent_at, archived_at, archived_by, archived_reason, terms_version, split_from_order_id, order_items(qty, unit_price_ore, vat_rate, ticket_types(name))',
     )
     .eq('event_id', eventId)
     .order('created_at', { ascending: false })
