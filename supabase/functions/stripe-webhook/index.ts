@@ -392,12 +392,6 @@ async function handleCheckoutExpired(session: Stripe.Checkout.Session): Promise<
   }
 }
 
-// charge.refunded (STEG 3, se filkommentaren högst upp). connectedAccountId
-// är event.account från Stripe-eventet - satt för Connect-scopade
-// leveranser (payment_mode='connect'-arrangörer), null för
-// plattformsleveranser (payment_mode='direct', t.ex. SDS). Behövs bara för
-// reservuppslaget (findOrderIdForRefund) - stripe_payment_intent_id-
-// kolumnen är kontofri, den är redan vår egen rad.
 // Avbokar de betalda delar som brutits ut ur rotordern (admin-split-order).
 // Kastar vid databasfel, precis som cancelPaidOrder - då svarar webhooken
 // 500 och Stripe försöker igen, och cancel_paid_order är idempotent för
@@ -415,6 +409,12 @@ async function cancelSplitParts(supabase: ReturnType<typeof createAdminClient>, 
   }
 }
 
+// charge.refunded (STEG 3, se filkommentaren högst upp). connectedAccountId
+// är event.account från Stripe-eventet - satt för Connect-scopade
+// leveranser (payment_mode='connect'-arrangörer), null för
+// plattformsleveranser (payment_mode='direct', t.ex. SDS). Behövs bara för
+// reservuppslaget (findOrderIdForRefund) - stripe_payment_intent_id-
+// kolumnen är kontofri, den är redan vår egen rad.
 async function handleChargeRefunded(charge: Stripe.Charge, connectedAccountId: string | null, tick: Tick = () => {}): Promise<void> {
   const paymentIntentId = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id
   if (!paymentIntentId) {
