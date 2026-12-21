@@ -54,6 +54,7 @@ migration bekräftas körd.
 | `20261013020000_claim_confirmation_email_function.sql` | |
 | `20261013030000_finalize_paid_order_expanded.sql` | |
 | `20261013040000_core_event_stats_function.sql` | |
+| `20261221220158_split_paid_order.sql` | 2026-12-21 ² |
 
 ¹ Körd med `supabase db query --linked -f <fil>` (inte SQL Editor),
 PR #4. Verifierad samma dag: `cron.job` har en rad
@@ -61,6 +62,11 @@ PR #4. Verifierad samma dag: `cron.job` har en rad
 första körningarna i `cron.job_run_details` (07:50 och 07:55 UTC) hade
 status `succeeded`. Avschemaläggning vid behov:
 `supabase/rollbacks/20261012040000_schedule_release_expired_orders_rollback.sql`.
+
+² Körd med Supabase MCP (`apply_migration`), utan kommentarerna i filen.
+Versionen i filnamnet är den som databasen registrerade. Verifierad
+direkt efteråt: funktionens logik är identisk med filen, EXECUTE bara för
+`postgres`/`service_role`, RLS på `order_splits`, inga ordrar ändrade.
 
 ## Katalogkontroll 2026-10-27
 

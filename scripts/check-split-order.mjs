@@ -32,7 +32,7 @@ create table order_items (id uuid primary key default gen_random_uuid(), order_i
 create table tickets (id uuid primary key default gen_random_uuid(), order_id uuid not null references orders(id), event_id uuid not null references events(id), ticket_type_id uuid references ticket_types(id), ticket_code text unique not null, holder_name text, status text not null default 'valid');
 ` + cartSql.slice(fnStart, fnEnd))
 await db.exec(readFileSync(`${repo}/supabase/migrations/20261109010000_move_paid_order.sql`, 'utf8'))
-await db.exec(readFileSync(`${repo}/supabase/migrations/20261216010000_split_paid_order.sql`, 'utf8'))
+await db.exec(readFileSync(`${repo}/supabase/migrations/20261221220158_split_paid_order.sql`, 'utf8'))
 
 let fails = 0
 const ok = (cond, label) => { console.log(`${cond ? 'OK  ' : 'FAIL'} ${label}`); if (!cond) fails++ }

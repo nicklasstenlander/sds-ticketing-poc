@@ -4,7 +4,7 @@
 // ny order, som kan få en egen mottagare och/eller flyttas direkt till en
 // annan speltid av samma föreställning. Själva delningen (och flytten) är
 // atomär i databasfunktionen split_paid_order (se migrationen
-// 20261216010000) - den här funktionen sköter behörighet, gratisbiljetts-
+// 20261221220158) - den här funktionen sköter behörighet, gratisbiljetts-
 // regeln, biljettkoder och mejlen.
 //
 // POST {

@@ -24,7 +24,7 @@
 //
 // split_from_order_id (2026-12, admin-split-order): satt på en order som
 // brutits ut ur en annan - admin visar den som "Delad". Kräver migrationen
-// 20261216010000_split_paid_order.sql.
+// 20261221220158_split_paid_order.sql.
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { resolveOrganizer } from '../_shared/organizerAuth.ts'
