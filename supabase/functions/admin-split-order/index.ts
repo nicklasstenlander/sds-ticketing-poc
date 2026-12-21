@@ -131,7 +131,7 @@ Deno.serve(async (req: Request) => {
   // BÅDA ordrarna som blir resultatet.
   const { data: order, error: orderError } = await supabase
     .from('orders')
-    .select('id, status, archived_at, events!inner(organizer_id)')
+    .select('id, status, archived_at, discount_amount_ore, events!inner(organizer_id)')
     .eq('id', orderId)
     .maybeSingle()
   if (orderError) {
@@ -142,9 +142,36 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'Ordern hittades inte.' }, 404)
   }
 
+  // Priset VID KÖPET (order_items), inte biljettypens nuvarande pris - det
+  // kan ha ändrats sedan dess, och då skulle en gratisbiljett kunna räknas
+  // som betald eller tvärtom.
+  const { data: orderItems, error: itemsError } = await supabase
+    .from('order_items')
+    .select('ticket_type_id, unit_price_ore, list_price_ore')
+    .eq('order_id', orderId)
+  if (itemsError) {
+    return jsonResponse({ error: `Databasfel: ${itemsError.message}` }, 500)
+  }
+
+  // Äldre köp (före 20261007000100) saknar ordinarie pris på raderna. Med
+  // rabattkod går rabatten då inte att fördela rätt mellan ordrarna.
+  if ((order.discount_amount_ore ?? 0) > 0 && (orderItems ?? []).some((i) => i.list_price_ore === null)) {
+    return jsonResponse(
+      {
+        error: 'Ordern är ett äldre köp med rabattkod där ordinarie pris inte sparades. Den kan inte delas automatiskt.',
+        code: 'legacy_discount',
+      },
+      409,
+    )
+  }
+  // Utan rabatt är unit_price_ore = ordinarie pris, så reserven är exakt.
+  const purchasePrice = new Map<string, number>(
+    (orderItems ?? []).map((i) => [i.ticket_type_id, i.list_price_ore ?? i.unit_price_ore]),
+  )
+
   const { data: orderTickets, error: ticketsError } = await supabase
     .from('tickets')
-    .select('id, ticket_types(price_ore)')
+    .select('id, ticket_type_id')
     .eq('order_id', orderId)
     .neq('status', 'void')
   if (ticketsError) {
@@ -154,7 +181,7 @@ Deno.serve(async (req: Request) => {
   const newPrices: number[] = []
   const remainingPrices: number[] = []
   for (const t of orderTickets ?? []) {
-    const price = single(t.ticket_types)?.price_ore ?? 0
+    const price = purchasePrice.get(t.ticket_type_id) ?? 0
     if (selected.has(t.id)) newPrices.push(price)
     else remainingPrices.push(price)
   }
