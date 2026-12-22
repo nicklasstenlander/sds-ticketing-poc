@@ -6,7 +6,7 @@ import { AdminNav } from '../components/AdminNav'
 import { callFunction } from '../lib/functionsApi'
 import { supabase } from '../lib/supabaseClient'
 import type { AdminOrderRow, EventRow, RecentOrderRow, TicketRow, TicketTypeRow } from '../lib/types'
-import { formatStockholmDateTimeLocale } from '../lib/stockholmTime'
+import { formatStockholmDateTimeLocale, utcIsoToStockholmWallClock } from '../lib/stockholmTime'
 import { formatKr } from '../lib/formatPrice'
 import { confirmDialog } from '../lib/confirmDialog'
 import { compressPoster } from '../lib/posterCompression'
@@ -87,6 +87,14 @@ export function AdminEventPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, navigate])
 
+  // Föreställningens dag, förvald på skannersidan. Ingen knapp när dagen har
+  // passerat eller föreställningen är inställd eller arkiverad.
+  const eventDate =
+    data?.event.starts_at && data.event.status !== 'cancelled' && !data.event.archived_at
+      ? utcIsoToStockholmWallClock(data.event.starts_at).date
+      : null
+  const scannerDate = eventDate && eventDate >= utcIsoToStockholmWallClock(new Date().toISOString()).date ? eventDate : null
+
   return (
     <Layout
       wide
@@ -113,6 +121,11 @@ export function AdminEventPage() {
                 <p className="admin-band-meta">
                   {data.event.sold_count} / {data.event.capacity} sålda totalt
                 </p>
+                {scannerDate && (
+                  <Link to={`/admin/skanner?datum=${scannerDate}`} className="btn-secondary mt-4">
+                    Anslut skanner
+                  </Link>
+                )}
               </div>
               {(data.event.poster_landscape_url || data.event.poster_portrait_url) && (
                 <div className="admin-event-poster">

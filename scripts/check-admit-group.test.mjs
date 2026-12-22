@@ -39,14 +39,14 @@ for (const code of ['WRONG_EVENT', 'ARCHIVED', 'EVENT_CANCELLED', 'ORDER_CANCELL
 eq(denialResponse('NÅGOT_NYTT').status, 409, 'Okänd nekandekod nekas (409), tolkas aldrig som lyckad')
 
 // Varje nekandekod som SQL-funktionen kan ge finns i kartan.
-const sql = read('supabase/migrations/20261207124330_admit_group.sql')
+const sql = read('supabase/migrations/20261222144343_scanner_access.sql').split('create function admit_group(')[1]
 const sqlCodes = [...sql.matchAll(/'denied', '([A-Z_]+)'/g)].map((m) => m[1])
-eq(sqlCodes.sort(), Object.keys(ADMIT_GROUP_DENIALS).sort(), 'admit_group() och denials.ts har exakt samma nekandekoder')
+eq([...new Set(sqlCodes)].sort(), Object.keys(ADMIT_GROUP_DENIALS).sort(), 'admit_group() och denials.ts har exakt samma nekandekoder')
 
 // Sammanhang: ingen void/andra event rörs, loggning, låsning
 eq(/where order_id = v_ticket\.order_id\s+and event_id = v_ticket\.event_id\s+and status = 'valid'/.test(sql), true, 'Bara valid på samma order och event checkas in')
-eq(sql.includes("'group_ok', v_ticket.id"), true, "Loggar result 'group_ok' med via_ticket_id = skannad biljett")
-eq(/grant execute on function admit_group\(text, text, uuid\) to service_role/.test(sql), true, 'Låst till service_role')
+eq(sql.includes("'group_ok', v_ticket.id, p_scanner_device_id"), true, "Loggar result 'group_ok' med via_ticket_id = skannad biljett")
+eq(/grant execute on function admit_group\(text, text, uuid, uuid, uuid\) to service_role/.test(sql), true, 'Låst till service_role')
 eq(read('supabase/config.toml').includes('[functions.admit-group]\nverify_jwt = false'), true, 'admit-group i config.toml (verify_jwt = false)')
 
 const scan = read('supabase/functions/scan-ticket/index.ts')

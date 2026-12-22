@@ -12,6 +12,7 @@ import { AdminWelcomePage } from './pages/AdminWelcomePage'
 import { AdminOrganizersPage } from './pages/AdminOrganizersPage'
 import { AdminStripeSettingsPage } from './pages/AdminStripeSettingsPage'
 import { AdminEmbedPage } from './pages/AdminEmbedPage'
+import { AdminScannerPage } from './pages/AdminScannerPage'
 import { AdminPosterPage } from './pages/AdminPosterPage'
 import { PosterPlayerPage } from './pages/PosterPlayerPage'
 
@@ -44,6 +45,7 @@ export function App() {
         <Route path="/admin/organizers" element={<AdminOrganizersPage />} />
         <Route path="/admin/stripe-installning" element={<AdminStripeSettingsPage />} />
         <Route path="/admin/embed" element={<AdminEmbedPage />} />
+        <Route path="/admin/skanner" element={<AdminScannerPage />} />
         <Route path="/admin/affischer" element={<AdminPosterPage />} />
         <Route path="/skylt" element={<PosterPlayerPage />} />
         <Route path="*" element={<Navigate to="/evenemang" replace />} />

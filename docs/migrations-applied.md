@@ -55,6 +55,7 @@ migration bekräftas körd.
 | `20261013030000_finalize_paid_order_expanded.sql` | |
 | `20261013040000_core_event_stats_function.sql` | |
 | `20261221220158_split_paid_order.sql` | 2026-12-21 ² |
+| `20261222144343_scanner_access.sql` | 2026-12-22 ³ |
 
 ¹ Körd med `supabase db query --linked -f <fil>` (inte SQL Editor),
 PR #4. Verifierad samma dag: `cron.job` har en rad
@@ -67,6 +68,11 @@ status `succeeded`. Avschemaläggning vid behov:
 Versionen i filnamnet är den som databasen registrerade. Verifierad
 direkt efteråt: funktionens logik är identisk med filen, EXECUTE bara för
 `postgres`/`service_role`, RLS på `order_splits`, inga ordrar ändrade.
+
+³ Körd efter Nicklas OK via Supabase MCP (`apply_migration`), utan filens
+`begin;`/`commit;` eftersom verktyget kör allt i en egen transaktion.
+Versionen i filnamnet är den som registrerades. Funktionerna, rättigheterna
+och cron-jobbet kontrollerades direkt efteråt.
 
 ## Katalogkontroll 2026-10-27
 

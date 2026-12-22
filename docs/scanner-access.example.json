@@ -1,0 +1,188 @@
+{
+  "_description": "Testunderlag för appen: exempelsvar för skanneranslutningen (Rideau 2.0, fas 1). Varje exempel har status (HTTP) och body (hela svaret). Nycklar, koder och id:n är påhittade. Alla exempel utgår från att klockan är _now, dvs. lördag 5 december 2026 kl. 11:00 svensk tid. Kontrolleras av scripts/check-scanner-access.test.mjs.",
+  "_now": "2026-12-05T10:00:00Z",
+  "connect_ok": {
+    "status": 200,
+    "body": {
+      "token": "rsk_EXEMPEL-INTE-EN-RIKTIG-NYCKEL",
+      "device_id": "11111111-1111-4111-8111-111111111111",
+      "organizer": { "name": "Testscenen", "slug": "testscenen" },
+      "date_from": "2026-12-05",
+      "date_to": "2026-12-06"
+    }
+  },
+  "connect_ok_open_ended": {
+    "status": 200,
+    "body": {
+      "token": "rsk_EXEMPEL-INTE-EN-RIKTIG-NYCKEL",
+      "device_id": "22222222-2222-4222-8222-222222222222",
+      "organizer": { "name": "Testscenen", "slug": "testscenen" },
+      "date_from": "2026-12-05",
+      "date_to": null
+    }
+  },
+  "connect_code_invalid": {
+    "status": 404,
+    "body": { "error": "Koden stämmer inte eller har slutat gälla. Be arrangören om en ny kod.", "code": "CODE_INVALID" }
+  },
+  "connect_code_full": {
+    "status": 409,
+    "body": { "error": "Koden har redan använts av så många telefoner som den tillåter.", "code": "CODE_FULL" }
+  },
+  "connect_too_many_attempts": {
+    "status": 429,
+    "body": { "error": "För många misslyckade försök. Vänta en kvart och försök igen.", "code": "TOO_MANY_ATTEMPTS" }
+  },
+  "disconnect_ok": { "status": 200, "body": { "disconnected": true } },
+  "key_revoked": {
+    "status": 401,
+    "body": { "error": "Telefonens anslutning är avstängd. Be arrangören om en ny kod.", "code": "KEY_REVOKED" }
+  },
+  "key_expired": {
+    "status": 401,
+    "body": { "error": "Telefonens anslutning har gått ut. Be arrangören om en ny kod.", "code": "KEY_EXPIRED" }
+  },
+  "unauthorized": { "status": 401, "body": { "error": "Ej behörig.", "code": "UNAUTHORIZED" } },
+  "list_events": {
+    "status": 200,
+    "body": {
+      "events": [
+        {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "title": "Nötknäpparen",
+          "venue": "Stora scenen",
+          "date": "2026-12-05T12:00:00Z",
+          "capacity": 120,
+          "sold_count": 87,
+          "checked_in_count": 23,
+          "poster_landscape_url": null,
+          "poster_portrait_url": null,
+          "organizer_name": "Testscenen",
+          "checkin_open": true
+        },
+        {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "title": "Nötknäpparen",
+          "venue": "Stora scenen",
+          "date": "2026-12-06T12:00:00Z",
+          "capacity": 120,
+          "sold_count": 64,
+          "checked_in_count": 0,
+          "poster_landscape_url": null,
+          "poster_portrait_url": null,
+          "organizer_name": "Testscenen",
+          "checkin_open": false
+        }
+      ],
+      "access": { "organizer_name": "Testscenen", "date_from": "2026-12-05", "date_to": "2026-12-06" }
+    }
+  },
+  "scan_not_today": {
+    "status": 200,
+    "body": {
+      "result": "invalid",
+      "holder_name": "Anna Andersson",
+      "event_title": "Nötknäpparen",
+      "ticket_type": null,
+      "ticket_is_free": null,
+      "order_summary": null,
+      "checked_in_at": null,
+      "message": "Föreställningen är sön 6 dec kl 13:00. Incheckningen öppnar samma dag.",
+      "group_size": null,
+      "group_remaining": null,
+      "reason": "not_today",
+      "ticket_event_id": null,
+      "ticket_event_starts_at": null
+    }
+  },
+  "scan_wrong_event_outside_days": {
+    "status": 200,
+    "body": {
+      "result": "invalid",
+      "holder_name": null,
+      "event_title": "Nötknäpparen",
+      "ticket_type": null,
+      "ticket_is_free": null,
+      "order_summary": null,
+      "checked_in_at": null,
+      "message": "Biljetten gäller Nötknäpparen, 12 dec kl. 13:00",
+      "group_size": null,
+      "group_remaining": null,
+      "reason": "wrong_event",
+      "ticket_event_id": "66666666-6666-4666-8666-666666666666",
+      "ticket_event_starts_at": "2026-12-12T12:00:00Z"
+    }
+  },
+  "scan_unknown_or_other_organizer": {
+    "status": 200,
+    "body": {
+      "result": "invalid",
+      "holder_name": null,
+      "event_title": null,
+      "ticket_type": null,
+      "ticket_is_free": null,
+      "order_summary": null,
+      "checked_in_at": null,
+      "message": null,
+      "group_size": null,
+      "group_remaining": null,
+      "reason": null,
+      "ticket_event_id": null,
+      "ticket_event_starts_at": null
+    }
+  },
+  "event_not_allowed": {
+    "status": 403,
+    "body": { "error": "Telefonen har inte behörighet till den föreställningen.", "code": "EVENT_NOT_ALLOWED" }
+  },
+  "admit_group_not_today": {
+    "status": 409,
+    "body": { "error": "Föreställningen är sön 6 dec kl 13:00. Incheckningen öppnar samma dag.", "code": "NOT_TODAY" }
+  },
+  "admin_create": {
+    "status": 201,
+    "body": {
+      "invite": {
+        "id": "55555555-5555-4555-8555-555555555555",
+        "date_from": "2026-12-05",
+        "date_to": "2026-12-06",
+        "redeem_until": "2026-12-06T23:00:00Z",
+        "max_devices": 5,
+        "created_at": "2026-12-05T10:00:00Z",
+        "connected_devices": 0
+      },
+      "code": "ABCD-EFGH",
+      "url": "https://biljetter.sollentunadansochscenskola.se/app/skanner/#code=ABCDEFGH"
+    }
+  },
+  "admin_list": {
+    "status": 200,
+    "body": {
+      "invites": [
+        {
+          "id": "55555555-5555-4555-8555-555555555555",
+          "date_from": "2026-12-05",
+          "date_to": "2026-12-06",
+          "redeem_until": "2026-12-06T23:00:00Z",
+          "max_devices": 5,
+          "created_at": "2026-12-05T10:00:00Z",
+          "connected_devices": 1
+        }
+      ],
+      "devices": [
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "invite_id": "55555555-5555-4555-8555-555555555555",
+          "device_name": "Entré 1",
+          "date_from": "2026-12-05",
+          "date_to": "2026-12-06",
+          "connected_at": "2026-12-05T10:05:00Z",
+          "last_used_at": null,
+          "revoked_at": null,
+          "status": "active"
+        }
+      ]
+    }
+  },
+  "admin_revoke": { "status": 200, "body": { "revoked": true } }
+}

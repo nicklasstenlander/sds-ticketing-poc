@@ -1,8 +1,10 @@
 // admit-group ("Släpp in hela gruppen", 2026-12-07)
 //
 // Anropas av iOS-skannerappen ("Insläpp") när personalen trycker på
-// "Släpp in hela gruppen (N)" efter en lyckad skanning. Samma bearer-token
-// som scan-ticket (SCANNER_BEARER_TOKEN).
+// "Släpp in hela gruppen (N)" efter en lyckad skanning. Samma behörighet som
+// scan-ticket (_shared/scannerAuth.ts). Med telefonens egen nyckel nekas
+// dessutom ett event utanför nyckeln (403 EVENT_NOT_ALLOWED) och fel dag
+// (409 NOT_TODAY), och en annan arrangörs biljett ger TICKET_NOT_FOUND.
 //
 // Request:  { ticket_code: string, device?: string, event_id: string }
 // Svar 200: { admitted: number, group_size: number, checked_in_total: number }
@@ -17,13 +19,14 @@
 //
 // Allt avgörs och skrivs atomärt i databasfunktionen admit_group() - den
 // här funktionen autentiserar, validerar indata och översätter svaret. Se
-// migrationen 20261207124330_admit_group.sql för reglerna (void, redan
+// migrationen 20261222144343_scanner_access.sql för reglerna (void, redan
 // incheckade och andra event rörs aldrig) och för loggningen i
 // ticket_scans (result 'group_ok', via_ticket_id).
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
-import { bearerTokenFrom, timingSafeEqual } from '../_shared/adminToken.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
+import { eventNotAllowedResponse, resolveScanner } from '../_shared/scannerAuth.ts'
+import { isCheckinOpen, isEventInRange, notTodayMessage } from '../_shared/scannerRules.ts'
 import { denialResponse } from './denials.ts'
 
 interface AdmitGroupBody {
@@ -44,15 +47,9 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'Metoden stöds inte.' }, 405)
   }
 
-  const scannerToken = Deno.env.get('SCANNER_BEARER_TOKEN')
-  if (!scannerToken) {
-    return jsonResponse({ error: 'SCANNER_BEARER_TOKEN är inte konfigurerad på servern.' }, 500)
-  }
-
-  const token = bearerTokenFrom(req)
-  if (!token || !timingSafeEqual(token, scannerToken)) {
-    return jsonResponse({ error: 'Ej behörig.' }, 401)
-  }
+  const auth = await resolveScanner(req)
+  if (!auth.ok) return auth.response
+  const scanner = auth.scanner
 
   let body: AdmitGroupBody
   try {
@@ -73,10 +70,34 @@ Deno.serve(async (req: Request) => {
   }
 
   const supabase = createAdminClient()
+
+  if (scanner.kind === 'device') {
+    const { data: event, error: eventError } = await supabase
+      .from('events')
+      .select('organizer_id, starts_at')
+      .eq('id', eventId)
+      .maybeSingle()
+    if (eventError) return jsonResponse({ error: `Databasfel: ${eventError.message}` }, 500)
+    if (
+      !event ||
+      event.organizer_id !== scanner.organizerId ||
+      !isEventInRange(event.starts_at, scanner.dateFrom, scanner.dateTo)
+    ) {
+      return eventNotAllowedResponse()
+    }
+    const now = new Date()
+    if (!isCheckinOpen(event.starts_at, scanner.isDemo, now)) {
+      return jsonResponse({ error: notTodayMessage(event.starts_at, now), code: 'NOT_TODAY' }, 409)
+    }
+  }
+
   const { data, error } = await supabase.rpc('admit_group', {
     p_ticket_code: ticketCode,
     p_device: device,
     p_event_id: eventId,
+    ...(scanner.kind === 'device'
+      ? { p_scanner_device_id: scanner.deviceId, p_organizer_id: scanner.organizerId }
+      : {}),
   })
 
   if (error) {

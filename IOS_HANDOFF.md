@@ -5,6 +5,70 @@ iOS-scanner-appen. Appen pratar ENDAST med de två publika Edge Functions som
 listas nedan - den har ingen egen Supabase-inloggning och rör aldrig
 databasen direkt.
 
+## Skanneranslutning med egen nyckel (ny, 2026-12-22, Rideau 2.0 fas 1)
+
+Från appversion 1.5 har varje telefon en egen nyckel i stället för den
+delade `SCANNER_BEARER_TOKEN`. Den delade token fungerar som förut tills
+alla telefoner är uppdaterade (fas 3) och ska **inte** följa med i 1.5.
+Exempelsvar för varje fall nedan finns i
+[`docs/scanner-access.example.json`](./docs/scanner-access.example.json).
+
+### 1. Anslut
+
+QR-koden i admin innehåller
+`https://biljetter.sollentunadansochscenskola.se/app/skanner/#code=ABCDEFGH`.
+Läs `code` ur delen efter `#`. Koden kan också skrivas in för hand; servern
+tål bindestreck, mellanslag och gemener och läser O som 0 samt I och L som 1.
+
+```
+POST /scanner-connect
+{ "code": "ABCD-EFGH", "device_name": "Entré 1" }
+```
+
+`200`: `{ token, device_id, organizer: { name, slug }, date_from, date_to }`.
+`date_from`/`date_to` är svenska kalenderdagar (`ÅÅÅÅ-MM-DD`, inte
+tidpunkter), och `date_to` är `null` när anslutningen gäller tills vidare.
+`token` skickas bara här. **Spara den i Keychain och logga den aldrig.**
+`device_name` krävs och kortas till 60 tecken.
+
+| Status | `code` | Betyder |
+|---|---|---|
+| 404 | `CODE_INVALID` | okänd, avstängd eller för gammal kod (går inte att skilja åt) |
+| 409 | `CODE_FULL` | koden har nått sitt högsta antal telefoner |
+| 429 | `TOO_MANY_ATTEMPTS` | tio misslyckade försök från samma nät på 15 minuter |
+
+### 2. Använd nyckeln
+
+Skicka `Authorization: Bearer <token>` till `list-events`, `scan-ticket` och
+`admit-group`. Styr alltid på `code` och `reason`, aldrig på texterna.
+
+| Svar | Appen ska |
+|---|---|
+| 401 `KEY_REVOKED`, `KEY_EXPIRED`, `UNAUTHORIZED` | rensa nyckeln och visa anslutningsvyn |
+| 403 `EVENT_NOT_ALLOWED` | hämta listan på nytt, föreställningen ligger utanför nyckeln |
+| 500 eller inget svar | behålla nyckeln och låta användaren försöka igen |
+
+- **`list-events`** ger bara arrangörens föreställningar inom nyckelns dagar.
+  Nytt per event: `checkin_open` (bool). Nytt överst:
+  `access: { organizer_name, date_from, date_to }`. Fälten finns bara med
+  telefonens egen nyckel.
+- **`scan-ticket`** kräver `event_id`; utan det blir svaret 403. Fel dag ger
+  `result: "invalid"`, `reason: "not_today"` och en färdig text i `message`.
+  Biljetten checkas inte in. En biljett från en annan arrangör ser ut
+  precis som en okänd kod.
+- **`holder_name`** är `null` när biljettens föreställning ligger utanför
+  telefonens dagar (`reason: "wrong_event"`). Titel och tid finns kvar.
+- **`admit-group`** kan dessutom neka med 409 `NOT_TODAY`.
+- Incheckningen är öppen på föreställningens dag och fyra timmar in på
+  nästa. Nyckeln går ut kl. 04:00 dagen efter `date_to`. Räkna inte ut det i
+  appen, använd `checkin_open`.
+
+### 3. Koppla från
+
+`POST /scanner-disconnect` med telefonens nyckel ger
+`{ "disconnected": true }`. Rensa nyckeln även vid 401, då gällde den redan
+inte.
+
 ## Bas-URL
 
 Alla Supabase Edge Functions för ett projekt nås under:
@@ -142,7 +206,7 @@ när biljetten gäller en annan föreställning än den som är vald i appen:
 
 | Fält | Värde |
 |---|---|
-| `reason` | `"wrong_event"` vid fel föreställning, annars `null` |
+| `reason` | `"wrong_event"` vid fel föreställning, `"not_today"` vid fel dag (bara med telefonens egen nyckel), annars `null` |
 | `ticket_event_id` | id för biljettens egen föreställning (samma id som i `list-events`) |
 | `ticket_event_starts_at` | dess starttid, ISO 8601 i UTC utan decimaler (kan vara `null`) |
 
@@ -157,7 +221,8 @@ när biljetten gäller en annan föreställning än den som är vald i appen:
   avbokad order, inställd eller arkiverad föreställning.
 - I `ticket_scans.result` loggas `'wrong_event'` i stället för
   `'invalid'` för det här fallet. **Kod som räknar alla nekade skanningar
-  måste räkna båda.** Äldre rader är inte omskrivna.
+  måste räkna båda.** Äldre rader är inte omskrivna. Fel dag loggas på
+  samma sätt som `'not_today'`.
 
 ### admit-group (ny, 2026-12-07)
 

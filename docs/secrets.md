@@ -9,7 +9,7 @@ värden ska finnas i 1Password.
 
 | Secret | Används av | Vad den gör |
 |---|---|---|
-| `SCANNER_BEARER_TOKEN` | `scan-ticket`, `list-events` | Statisk bearer-token för iOS-scannerappen (Inslapp). Ingen Supabase-JWT — en delad hemlighet. |
+| `SCANNER_BEARER_TOKEN` | `scan-ticket`, `list-events`, `admit-group` (via `_shared/scannerAuth.ts`) | Delad token för appversion 1.4. Ersätts av en nyckel per telefon och tas bort i fas 3 av Rideau 2.0. Används den syns `scanner-auth: legacy token användes` i funktionsloggen. |
 | `STRIPE_SECRET_KEY` | `_shared/stripe.ts`, `create-order`, `admin-connect-stripe`, m.fl. | Stripe API-nyckel för plattformskontot. **Pekar idag på Moon Movements ABs Stripe-konto — måste bytas till Childproof AB innan Live mode.** |
 | `STRIPE_WEBHOOK_SECRET` | `stripe-webhook` | Signeringshemlighet för webhook-destinationen "Biljett-checkout" (Ditt konto, `checkout.session.*`). |
 | `STRIPE_CONNECT_WEBHOOK_SECRET` | `stripe-webhook` | Signeringshemlighet för den andra webhook-destinationen "Stripe Connect-onboarding" (Anslutna konton, `account.updated`). `stripe-webhook` provar `STRIPE_WEBHOOK_SECRET` först och faller tillbaka hit. |
