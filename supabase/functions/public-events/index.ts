@@ -66,7 +66,7 @@ Deno.serve(async (req: Request) => {
     // sales_state internt - capacity/sold_count exponeras aldrig i svaret
     // (se filkommentaren), bara det färdiga tillståndet.
     .select(
-      'id, slug, title, venue, starts_at, status, poster_landscape_url, poster_portrait_url, organizers(name), sales_open_at, capacity, sold_count',
+      'id, slug, title, venue, starts_at, status, poster_landscape_url, poster_portrait_url, organizers!inner(name), sales_open_at, capacity, sold_count',
     )
     .eq('status', 'published')
     // Arkiverade event (ordern "Arkiv för ordrar och event" 2026-10-12)
@@ -74,6 +74,8 @@ Deno.serve(async (req: Request) => {
     // sätter för en direkt PostgREST-läsning, upprepad explicit här
     // eftersom den här funktionen använder service role (kringgår RLS).
     .is('archived_at', null)
+    // Demoarrangörer (organizers.is_demo) finns bara på sin direktlänk.
+    .eq('organizers.is_demo', false)
     .order('starts_at', { ascending: true })
 
   if (eventsError) {

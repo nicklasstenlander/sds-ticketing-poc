@@ -1,0 +1,208 @@
+{
+  "_comment": "Exempelsvar från app-events. Skyddas av scripts/check-app-contract.mjs. Beskrivs i docs/APP_API.md.",
+  "list": {
+    "events": [
+      {
+        "slug": "vinterforestallning",
+        "title": "Vinterföreställning",
+        "organizer_name": "Sollentuna Dans & Scenskola",
+        "organizer_slug": "sds",
+        "venue": "Aulan, Turebergsskolan",
+        "starts_at": "2027-01-16T13:00:00Z",
+        "from_price_ore": 9000,
+        "to_price_ore": 15000,
+        "free_ticket_names": [
+          "Barn under 3 år"
+        ],
+        "poster_landscape_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/landscape.webp",
+        "poster_portrait_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/portrait.webp",
+        "sales_open_at": null,
+        "sales_state": "open",
+        "low_stock": false,
+        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/vinterforestallning"
+      },
+      {
+        "slug": "fa-kvar",
+        "title": "Få biljetter kvar",
+        "organizer_name": "Annan arrangör",
+        "organizer_slug": "annan-arrangor",
+        "venue": "Aulan, Turebergsskolan",
+        "starts_at": "2027-01-17T13:00:00Z",
+        "from_price_ore": 15000,
+        "to_price_ore": 15000,
+        "free_ticket_names": [],
+        "poster_landscape_url": null,
+        "poster_portrait_url": null,
+        "sales_open_at": null,
+        "sales_state": "open",
+        "low_stock": true,
+        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/fa-kvar"
+      },
+      {
+        "slug": "slutsald",
+        "title": "Slutsåld föreställning",
+        "organizer_name": "Sollentuna Dans & Scenskola",
+        "organizer_slug": "sds",
+        "venue": "Aulan, Turebergsskolan",
+        "starts_at": "2027-01-23T13:00:00Z",
+        "from_price_ore": 15000,
+        "to_price_ore": 15000,
+        "free_ticket_names": [],
+        "poster_landscape_url": null,
+        "poster_portrait_url": null,
+        "sales_open_at": null,
+        "sales_state": "sold_out",
+        "low_stock": false,
+        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/slutsald"
+      },
+      {
+        "slug": "slapps-snart",
+        "title": "Biljetterna släpps snart",
+        "organizer_name": "Sollentuna Dans & Scenskola",
+        "organizer_slug": "sds",
+        "venue": "Aulan, Turebergsskolan",
+        "starts_at": "2027-02-13T13:00:00Z",
+        "from_price_ore": 15000,
+        "to_price_ore": 15000,
+        "free_ticket_names": [],
+        "poster_landscape_url": null,
+        "poster_portrait_url": null,
+        "sales_open_at": "2027-01-10T09:00:00Z",
+        "sales_state": "upcoming",
+        "low_stock": false,
+        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/slapps-snart"
+      },
+      {
+        "slug": "fri-entre",
+        "title": "Bara gratisbiljetter",
+        "organizer_name": "Sollentuna Dans & Scenskola",
+        "organizer_slug": "sds",
+        "venue": "Aulan, Turebergsskolan",
+        "starts_at": "2027-02-20T13:00:00Z",
+        "from_price_ore": null,
+        "to_price_ore": 0,
+        "free_ticket_names": [
+          "Fri entré"
+        ],
+        "poster_landscape_url": null,
+        "poster_portrait_url": null,
+        "sales_open_at": null,
+        "sales_state": "open",
+        "low_stock": false,
+        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/fri-entre"
+      },
+      {
+        "slug": "utan-biljettyper",
+        "title": "Inga biljettyper upplagda",
+        "organizer_name": "Sollentuna Dans & Scenskola",
+        "organizer_slug": "sds",
+        "venue": null,
+        "starts_at": "2027-03-20T13:00:00Z",
+        "from_price_ore": null,
+        "to_price_ore": null,
+        "free_ticket_names": [],
+        "poster_landscape_url": null,
+        "poster_portrait_url": null,
+        "sales_open_at": null,
+        "sales_state": "open",
+        "low_stock": false,
+        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/utan-biljettyper"
+      }
+    ],
+    "server_time": "2027-01-02T12:00:00Z"
+  },
+  "detail": {
+    "event": {
+      "slug": "vinterforestallning",
+      "title": "Vinterföreställning",
+      "organizer_name": "Sollentuna Dans & Scenskola",
+      "organizer_slug": "sds",
+      "venue": "Aulan, Turebergsskolan",
+      "starts_at": "2027-01-16T13:00:00Z",
+      "from_price_ore": 9000,
+      "to_price_ore": 15000,
+      "free_ticket_names": [
+        "Barn under 3 år"
+      ],
+      "poster_landscape_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/landscape.webp",
+      "poster_portrait_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/portrait.webp",
+      "sales_open_at": null,
+      "sales_state": "open",
+      "low_stock": false,
+      "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/vinterforestallning",
+      "description": "En föreställning av skolans elever.",
+      "ticket_types": [
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "name": "Vuxen",
+          "price_ore": 15000
+        },
+        {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "name": "Student",
+          "price_ore": 9000
+        },
+        {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "name": "Barn under 3 år",
+          "price_ore": 0
+        }
+      ],
+      "max_tickets": 6,
+      "service_fee_ore": 0,
+      "terms_url": "https://example.se/kopvillkor",
+      "legal_name": "Exempelbolaget AB",
+      "org_number": "556000-0000"
+    },
+    "server_time": "2027-01-02T12:00:00Z"
+  },
+  "detail_ended": {
+    "event": {
+      "slug": "vinterforestallning",
+      "title": "Vinterföreställning",
+      "organizer_name": "Sollentuna Dans & Scenskola",
+      "organizer_slug": "sds",
+      "venue": "Aulan, Turebergsskolan",
+      "starts_at": "2026-12-12T13:00:00Z",
+      "from_price_ore": 9000,
+      "to_price_ore": 15000,
+      "free_ticket_names": [
+        "Barn under 3 år"
+      ],
+      "poster_landscape_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/landscape.webp",
+      "poster_portrait_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/portrait.webp",
+      "sales_open_at": null,
+      "sales_state": "ended",
+      "low_stock": false,
+      "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/vinterforestallning",
+      "description": null,
+      "ticket_types": [
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "name": "Vuxen",
+          "price_ore": 15000
+        },
+        {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "name": "Student",
+          "price_ore": 9000
+        },
+        {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "name": "Barn under 3 år",
+          "price_ore": 0
+        }
+      ],
+      "max_tickets": 6,
+      "service_fee_ore": 0,
+      "terms_url": null,
+      "legal_name": null,
+      "org_number": null
+    },
+    "server_time": "2027-01-02T12:00:00Z"
+  },
+  "not_found": {
+    "error": "Eventet hittades inte.",
+    "code": "EVENT_NOT_FOUND"
+  }
+}

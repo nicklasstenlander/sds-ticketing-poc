@@ -35,6 +35,8 @@ export function App() {
         <Route path="/evenemang/:slug?" element={<EventsPage />} />
         <Route path="/kop/:slug" element={<PurchasePage />} />
         <Route path="/kop/:slug/klar" element={<ConfirmationPage />} />
+        {/* Länkarna i biljettmejlet (public/app/biljett/) känner bara ordern. */}
+        <Route path="/biljett" element={<ConfirmationPage />} />
         <Route path="/villkor/:slug" element={<TermsPage />} />
         <Route path="/om" element={<AboutPage />} />
         <Route path="/kontakt" element={<ContactPage />} />

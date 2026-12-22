@@ -16,8 +16,12 @@
 // Rabattkodens used_count ökas INTE här - bara vid bekräftad betalning (i
 // stripe-webhook), annars skulle koden förbrukas av övergivna checkouts.
 //
-// Returnerar { checkout_url } - frontenden gör en fullständig
-// sidomdirigering (window.location.href) dit.
+// Returnerar { checkout_url, order_id, expires_at } - frontenden gör en
+// fullständig sidomdirigering (window.location.href) till checkout_url.
+// order_id och expires_at (när Stripe-sessionen går ut) används av appen.
+//
+// Alla avslag har en stabil `code` bredvid den svenska texten i `error`.
+// Appen styr på koden, webben visar texten. Lista i docs/APP_API.md.
 import { captureEdgeException, instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
@@ -26,6 +30,8 @@ import { calculatePlatformFee, readPlatformFeeFlatOre } from '../_shared/platfor
 import { formatStockholmDateTimeSv } from '../_shared/salesState.ts'
 import { checkFreeTicketLimit } from '../_shared/freeTicketLimit.ts'
 import { resolveTermsVersion } from '../_shared/termsVersions.ts'
+import { MAX_TOTAL_QTY } from '../_shared/purchaseLimits.ts'
+import { toIso8601Seconds } from '../_shared/time.ts'
 
 interface CartItemInput {
   ticket_type_id?: string
@@ -42,7 +48,6 @@ interface CreateOrderBody {
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const MAX_TOTAL_QTY = 6
 
 interface DiscountCodeRow {
   id: string
@@ -165,7 +170,7 @@ Deno.serve(async (req: Request) => {
   try {
     body = await req.json()
   } catch {
-    return jsonResponse({ error: 'Ogiltig JSON.' }, 400)
+    return jsonResponse({ error: 'Ogiltig JSON.', code: 'INVALID_REQUEST' }, 400)
   }
 
   const slug = (body.slug ?? '').trim()
@@ -175,13 +180,13 @@ Deno.serve(async (req: Request) => {
   const acceptedTerms = body.accepted_terms === true
   const rawItems = Array.isArray(body.items) ? body.items : []
 
-  if (!slug) return jsonResponse({ error: 'Event saknas.' }, 400)
-  if (!buyerName) return jsonResponse({ error: 'Namn krävs.' }, 400)
+  if (!slug) return jsonResponse({ error: 'Event saknas.', code: 'INVALID_REQUEST' }, 400)
+  if (!buyerName) return jsonResponse({ error: 'Namn krävs.', code: 'NAME_REQUIRED' }, 400)
   if (!EMAIL_REGEX.test(buyerEmail)) {
-    return jsonResponse({ error: 'Ogiltig e-postadress.' }, 400)
+    return jsonResponse({ error: 'Ogiltig e-postadress.', code: 'EMAIL_INVALID' }, 400)
   }
   if (rawItems.length === 0) {
-    return jsonResponse({ error: 'Kundvagnen är tom - välj minst en biljett.' }, 400)
+    return jsonResponse({ error: 'Kundvagnen är tom - välj minst en biljett.', code: 'CART_EMPTY' }, 400)
   }
 
   const parsedItems: { ticketTypeId: string; qty: number }[] = []
@@ -189,12 +194,12 @@ Deno.serve(async (req: Request) => {
   for (const item of rawItems) {
     const ticketTypeId = (item.ticket_type_id ?? '').trim()
     const qty = Number(item.qty)
-    if (!ticketTypeId) return jsonResponse({ error: 'ticket_type_id saknas på en rad.' }, 400)
+    if (!ticketTypeId) return jsonResponse({ error: 'ticket_type_id saknas på en rad.', code: 'INVALID_REQUEST' }, 400)
     if (!Number.isInteger(qty) || qty < 1) {
-      return jsonResponse({ error: 'Antal måste vara ett heltal >= 1 på varje rad.' }, 400)
+      return jsonResponse({ error: 'Antal måste vara ett heltal >= 1 på varje rad.', code: 'INVALID_REQUEST' }, 400)
     }
     if (seenTicketTypeIds.has(ticketTypeId)) {
-      return jsonResponse({ error: 'En biljettyp kan bara förekomma en gång i kundvagnen.' }, 400)
+      return jsonResponse({ error: 'En biljettyp kan bara förekomma en gång i kundvagnen.', code: 'INVALID_REQUEST' }, 400)
     }
     seenTicketTypeIds.add(ticketTypeId)
     parsedItems.push({ ticketTypeId, qty })
@@ -202,12 +207,12 @@ Deno.serve(async (req: Request) => {
 
   const totalQty = parsedItems.reduce((sum, i) => sum + i.qty, 0)
   if (totalQty > MAX_TOTAL_QTY) {
-    return jsonResponse({ error: `Max ${MAX_TOTAL_QTY} biljetter per köp.` }, 400)
+    return jsonResponse({ error: `Max ${MAX_TOTAL_QTY} biljetter per köp.`, code: 'TOO_MANY_TICKETS' }, 400)
   }
 
   const frontendBaseUrl = (Deno.env.get('FRONTEND_BASE_URL') ?? '').replace(/\/+$/, '')
   if (!frontendBaseUrl) {
-    return jsonResponse({ error: 'FRONTEND_BASE_URL är inte konfigurerad på servern.' }, 500)
+    return jsonResponse({ error: 'FRONTEND_BASE_URL är inte konfigurerad på servern.', code: 'SERVER_ERROR' }, 500)
   }
 
   const supabase = createAdminClient()
@@ -219,7 +224,7 @@ Deno.serve(async (req: Request) => {
     .maybeSingle()
 
   if (eventError) {
-    return jsonResponse({ error: `Databasfel: ${eventError.message}` }, 500)
+    return jsonResponse({ error: `Databasfel: ${eventError.message}`, code: 'SERVER_ERROR' }, 500)
   }
   // archived_at (ordern "Arkiv för ordrar och event" 2026-10-12): samma
   // 404 som "hittades inte" - service role kringgår RLS, så detta MÅSTE
@@ -227,7 +232,7 @@ Deno.serve(async (req: Request) => {
   // annars kunna köpa biljetter till ett event köpsidan inte ens kan visa,
   // se RLS-policyn på events i 20261012010000_archive.sql).
   if (!event || event.status !== 'published' || event.archived_at) {
-    return jsonResponse({ error: 'Eventet hittades inte.' }, 404)
+    return jsonResponse({ error: 'Eventet hittades inte.', code: 'EVENT_NOT_FOUND' }, 404)
   }
 
   // Schemalagt biljettsläpp (ordern 2026-10-03, 1.3) - den RIKTIGA spärren.
@@ -280,7 +285,7 @@ Deno.serve(async (req: Request) => {
     .single()
 
   if (organizerError || !organizer) {
-    return jsonResponse({ error: `Databasfel: ${organizerError?.message ?? 'okänt fel'}` }, 500)
+    return jsonResponse({ error: `Databasfel: ${organizerError?.message ?? 'okänt fel'}`, code: 'SERVER_ERROR' }, 500)
   }
 
   // Köpvillkor (ordern 2026-10-03, A6) - gäller bara arrangörer med satt
@@ -290,7 +295,7 @@ Deno.serve(async (req: Request) => {
   // ignoreras helt, oförändrat beteende.
   const requiresTerms = Boolean(organizer.terms_url)
   if (requiresTerms && !acceptedTerms) {
-    return jsonResponse({ error: 'Du måste godkänna köpvillkoren för att fortsätta.' }, 400)
+    return jsonResponse({ error: 'Du måste godkänna köpvillkoren för att fortsätta.', code: 'TERMS_NOT_ACCEPTED' }, 400)
   }
 
   const isDirectPayment = organizer.payment_mode === 'direct'
@@ -300,7 +305,7 @@ Deno.serve(async (req: Request) => {
   // eget Connect-konto.
   if (!isDirectPayment && (!organizer.stripe_account_id || !organizer.stripe_onboarding_complete)) {
     return jsonResponse(
-      { error: 'Arrangören kan inte ta emot betalningar just nu. Försök igen senare.' },
+      { error: 'Arrangören kan inte ta emot betalningar just nu. Försök igen senare.', code: 'PAYMENTS_UNAVAILABLE' },
       409,
     )
   }
@@ -314,7 +319,7 @@ Deno.serve(async (req: Request) => {
     )
 
   if (ticketTypesError) {
-    return jsonResponse({ error: `Databasfel: ${ticketTypesError.message}` }, 500)
+    return jsonResponse({ error: `Databasfel: ${ticketTypesError.message}`, code: 'SERVER_ERROR' }, 500)
   }
 
   const ticketTypeById = new Map((ticketTypeRows ?? []).map((t) => [t.id, t]))
@@ -322,7 +327,7 @@ Deno.serve(async (req: Request) => {
   for (const item of parsedItems) {
     const tt = ticketTypeById.get(item.ticketTypeId)
     if (!tt || tt.event_id !== event.id) {
-      return jsonResponse({ error: 'En eller flera biljettyper hittades inte för det här eventet.' }, 404)
+      return jsonResponse({ error: 'En eller flera biljettyper hittades inte för det här eventet.', code: 'TICKET_TYPE_NOT_FOUND' }, 404)
     }
     lines.push({
       ticketTypeId: tt.id,
@@ -362,14 +367,14 @@ Deno.serve(async (req: Request) => {
       .maybeSingle()
 
     if (codeError) {
-      return jsonResponse({ error: `Databasfel: ${codeError.message}` }, 500)
+      return jsonResponse({ error: `Databasfel: ${codeError.message}`, code: 'SERVER_ERROR' }, 500)
     }
     if (!codeRow) {
-      return jsonResponse({ error: 'Rabattkoden finns inte.' }, 400)
+      return jsonResponse({ error: 'Rabattkoden finns inte.', code: 'DISCOUNT_INVALID' }, 400)
     }
     const validationError = validateDiscountCode(codeRow as DiscountCodeRow, event.id, event.organizer_id)
     if (validationError) {
-      return jsonResponse({ error: validationError }, 400)
+      return jsonResponse({ error: validationError, code: 'DISCOUNT_INVALID' }, 400)
     }
     discountCode = codeRow as DiscountCodeRow
     applyDiscountToLines(lines, discountCode)
@@ -408,10 +413,10 @@ Deno.serve(async (req: Request) => {
   })
 
   if (reserveError) {
-    return jsonResponse({ error: `Kunde inte reservera platser: ${reserveError.message}` }, 500)
+    return jsonResponse({ error: `Kunde inte reservera platser: ${reserveError.message}`, code: 'SERVER_ERROR' }, 500)
   }
   if (!reserved || reserved.length === 0) {
-    return jsonResponse({ error: 'slutsålt' }, 409)
+    return jsonResponse({ error: 'slutsålt', code: 'SOLD_OUT' }, 409)
   }
 
   const expiresAt = new Date(Date.now() + CHECKOUT_EXPIRY_MINUTES * 60 * 1000)
@@ -458,7 +463,7 @@ Deno.serve(async (req: Request) => {
 
   if (orderError || !order) {
     await rollbackCapacity()
-    return jsonResponse({ error: `Kunde inte skapa order: ${orderError?.message}` }, 500)
+    return jsonResponse({ error: `Kunde inte skapa order: ${orderError?.message}`, code: 'SERVER_ERROR' }, 500)
   }
 
   const { error: itemsError } = await supabase.from('order_items').insert(
@@ -480,7 +485,7 @@ Deno.serve(async (req: Request) => {
   if (itemsError) {
     await supabase.from('orders').delete().eq('id', order.id)
     await rollbackCapacity()
-    return jsonResponse({ error: `Kunde inte skapa orderrader: ${itemsError.message}` }, 500)
+    return jsonResponse({ error: `Kunde inte skapa orderrader: ${itemsError.message}`, code: 'SERVER_ERROR' }, 500)
   }
 
   // Skapa Stripe Checkout Session (Test mode - se _shared/stripe.ts) - ett
@@ -556,7 +561,7 @@ Deno.serve(async (req: Request) => {
     await rollbackCapacity()
     const message = err instanceof Error ? err.message : 'Okänt Stripe-fel.'
     await captureEdgeException(err)
-    return jsonResponse({ error: `Kunde inte skapa Stripe Checkout-session: ${message}` }, 502)
+    return jsonResponse({ error: `Kunde inte skapa Stripe Checkout-session: ${message}`, code: 'PAYMENT_ERROR' }, 502)
   }
 
   if (!session.url) {
@@ -564,7 +569,7 @@ Deno.serve(async (req: Request) => {
     await supabase.from('orders').delete().eq('id', order.id)
     await rollbackCapacity()
     await captureEdgeException(new Error('Stripe returnerade ingen checkout-URL.'))
-    return jsonResponse({ error: 'Stripe returnerade ingen checkout-URL.' }, 502)
+    return jsonResponse({ error: 'Stripe returnerade ingen checkout-URL.', code: 'PAYMENT_ERROR' }, 502)
   }
 
   const { error: updateError } = await supabase
@@ -573,8 +578,15 @@ Deno.serve(async (req: Request) => {
     .eq('id', order.id)
 
   if (updateError) {
-    return jsonResponse({ error: `Kunde inte spara Stripe-session: ${updateError.message}` }, 500)
+    return jsonResponse({ error: `Kunde inte spara Stripe-session: ${updateError.message}`, code: 'SERVER_ERROR' }, 500)
   }
 
-  return jsonResponse({ checkout_url: session.url }, 200)
+  return jsonResponse(
+    {
+      checkout_url: session.url,
+      order_id: order.id,
+      expires_at: toIso8601Seconds(new Date(session.expires_at * 1000)),
+    },
+    200,
+  )
 })

@@ -9,6 +9,7 @@
 // webhook_events-idempotensspärren (stripe-webhook/index.ts) rörs INTE
 // av den här flytten - den ligger kvar i Deno.serve-handlern där den
 // alltid låg, helt oberoende av var sendConfirmationEmail själv bor.
+import { appTicketUrl } from './appLinks.ts'
 import { createStripeClient } from './stripe.ts'
 import { buildTicketsPdf, bytesToBase64, MAX_TICKETS_PER_PDF, ticketsPdfFilename } from './ticketPdf.ts'
 
@@ -194,6 +195,17 @@ export async function sendConfirmationEmail(params: {
     }
   }
 
+  // "Visa i Rideau-appen" (APP_LINKS_ENABLED). Alla biljettmejl går genom
+  // den här funktionen, även för flyttade och delade ordrar. Avstängd:
+  // mejlet är tecken för tecken som förut.
+  const appUrl = appTicketUrl(params.orderId)
+  const appButtonHtml = appUrl
+    ? `
+      <p style="text-align:center;margin:24px 0;">
+        <a href="${appUrl}" style="display:inline-block;padding:14px 24px;border-radius:12px;background:#243B53;color:#ffffff;font-weight:bold;text-decoration:none;">Visa i Rideau-appen</a>
+      </p>`
+    : ''
+
   const html = `
     <div style="font-family:sans-serif;max-width:480px;margin:0 auto;">
       <h1 style="font-size:20px;">Din biljett till ${params.eventTitle}</h1>
@@ -201,7 +213,7 @@ export async function sendConfirmationEmail(params: {
       <p>Tack för ditt köp! Här är din/dina biljett(er) till <strong>${params.eventTitle}</strong>${params.eventVenue ? ` på ${params.eventVenue}` : ''}, ${eventDate}.</p>
       <p>Visa QR-koden vid entrén, eller uppge koden i klartext om bilden inte laddas.</p>
       ${pdfAttachment ? '<p>Biljetterna finns också som en PDF i bilagan, som du kan skriva ut.</p>' : ''}
-      ${ticketsHtml}
+      ${ticketsHtml}${appButtonHtml}
       <p style="color:#666;font-size:13px;">Ordernummer: ${params.orderId}</p>
       ${receiptHtml}
       ${

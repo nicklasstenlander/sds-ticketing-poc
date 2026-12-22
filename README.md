@@ -266,6 +266,7 @@ supabase functions deploy order-status --no-verify-jwt
 supabase functions deploy scan-ticket --no-verify-jwt
 supabase functions deploy list-events --no-verify-jwt
 supabase functions deploy public-events --no-verify-jwt
+supabase functions deploy app-events --no-verify-jwt
 supabase functions deploy stripe-webhook --no-verify-jwt
 supabase functions deploy release-expired-orders --no-verify-jwt
 

@@ -87,6 +87,16 @@ assertTrue(crumb.data.body === undefined, 'breadcrumb-kropp tas bort')
 assertTrue(!crumbSerialized.includes('buyer@example.com'), 'e-post i breadcrumb skrubbas')
 assertTrue(crumbSerialized.includes('200'), 'statuskod i breadcrumb blir kvar')
 
+const orderId = '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b'
+const orderEvent = JSON.stringify([
+  scrubSentryEvent({ request: { url: `https://biljetter.example.se/#/kop/show/klar?order=${orderId}`, query_string: `order=${orderId}` } }),
+  scrubSentryEvent({ request: { url: `https://biljetter.example.se/#/biljett?order=${orderId}` } }),
+  scrubBreadcrumb({ category: 'navigation', data: { from: `/#/biljett?order=${orderId}`, to: `/app/biljett/#order=${orderId}` } }),
+  scrubSentrySpan({ name: `https://proj.supabase.co/storage/v1/object/public/qr/${orderId}/x.png`, attributes: { 'http.url': `https://proj.supabase.co/functions/v1/order-status?order_id=${orderId}` } }),
+])
+assertTrue(!orderEvent.includes(orderId), 'order-id (nyckeln till biljetterna) skrubbas i adresser, breadcrumbs och span')
+assertTrue(orderEvent.includes('/kop/show/klar'), 'sidans route blir kvar')
+
 if (failures > 0) {
   console.error(`${failures} test misslyckades`)
   process.exit(1)

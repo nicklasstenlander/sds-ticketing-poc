@@ -13,6 +13,9 @@ type PosterEvent = Pick<
   'id' | 'slug' | 'title' | 'venue' | 'starts_at' | 'sales_open_at' | 'sold_count' | 'capacity' | 'poster_portrait_url' | 'poster_landscape_url'
 >
 
+type DemoFlag = { is_demo: boolean }
+type PosterEventRow = PosterEvent & { organizers: DemoFlag | DemoFlag[] | null }
+
 // Egen anonym klient, utan inloggningssession: skärmen ska se exakt det en
 // signage-spelare (utan inloggning) ser, även i förhandsvisningen i admin.
 const supabase = createClient(
@@ -50,11 +53,13 @@ export function PosterPlayerPage() {
     async function load() {
       const { data, error } = await supabase
         .from('events')
-        .select('id,slug,title,venue,starts_at,sales_open_at,sold_count,capacity,poster_portrait_url,poster_landscape_url')
+        .select('id,slug,title,venue,starts_at,sales_open_at,sold_count,capacity,poster_portrait_url,poster_landscape_url,organizers(is_demo)')
         .order('starts_at', { ascending: true })
       // Vid nätverksfel behålls senaste listan - skärmen ska aldrig bli tom för ett hickup.
       if (cancelled || error) return
-      setEvents(data as PosterEvent[])
+      // Demoarrangörens event visas aldrig på en skylt, inte heller om de
+      // finns med i en vald grupp.
+      setEvents((data as unknown as PosterEventRow[]).filter((e) => !(Array.isArray(e.organizers) ? e.organizers[0] : e.organizers)?.is_demo))
     }
     load()
     const timer = setInterval(load, REFRESH_MS)

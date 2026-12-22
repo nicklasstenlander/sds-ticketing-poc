@@ -198,3 +198,7 @@ verify_jwt = true
 # sds-cogwork-proxy (Fas 2), ingen Supabase-JWT.
 [functions.stats-for-core]
 verify_jwt = false
+
+# app-events (Rideau 2.0, fas 2): publik evenemangslista för appen.
+[functions.app-events]
+verify_jwt = false
