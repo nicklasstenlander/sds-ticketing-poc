@@ -56,6 +56,8 @@ Skicka `Authorization: Bearer <token>` till `list-events`, `scan-ticket` och
   `result: "invalid"`, `reason: "not_today"` och en färdig text i `message`.
   Biljetten checkas inte in. En biljett från en annan arrangör ser ut
   precis som en okänd kod.
+- **`holder_name`** är `null` när biljettens föreställning ligger utanför
+  telefonens dagar (`reason: "wrong_event"`). Titel och tid finns kvar.
 - **`admit-group`** kan dessutom neka med 409 `NOT_TODAY`.
 - Incheckningen är öppen på föreställningens dag och fyra timmar in på
   nästa. Nyckeln går ut kl. 04:00 dagen efter `date_to`. Räkna inte ut det i

@@ -5,12 +5,13 @@
 // GET  -> { invites: [...], devices: [...] }
 // POST { action: 'create', date_from, date_to | null, max_devices? }
 //        -> 201 { invite, code: "ABCD-EFGH", url }   (koden visas bara här)
-// POST { action: 'revoke_device', device_id }  -> { revoked: true }
+// POST { action: 'revoke_device', device_id, also_invite? } -> { revoked: true }
+//        also_invite: true stänger även av koden telefonen anslöt med
 // POST { action: 'revoke_invite', invite_id }  -> { revoked: true }
 // POST { action: 'revoke_all' }                -> { revoked: true }
 //
 // Att stänga av en kod påverkar inte telefoner som redan är anslutna, och
-// att stänga av en telefon påverkar inte koden. En resurs som tillhör en
+// att stänga av en telefon påverkar inte koden om inte also_invite skickas. En resurs som tillhör en
 // annan arrangör ger 404, som i övriga admin-funktioner. Koden loggas aldrig.
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
@@ -35,6 +36,7 @@ interface Body {
   date_to?: unknown
   max_devices?: unknown
   device_id?: unknown
+  also_invite?: unknown
   invite_id?: unknown
 }
 
@@ -157,6 +159,20 @@ Deno.serve(async (req: Request) => {
     }
 
     case 'revoke_device':
+      if (body.also_invite === true && typeof body.device_id === 'string' && UUID_PATTERN.test(body.device_id)) {
+        const { data: device, error } = await supabase
+          .from('scanner_devices')
+          .select('invite_id')
+          .eq('id', body.device_id)
+          .eq('organizer_id', organizerId)
+          .maybeSingle()
+        if (error) return jsonResponse({ error: `Databasfel: ${error.message}` }, 500)
+        // Koden först: annars kan telefonen ansluta igen mellan de två stegen.
+        if (device?.invite_id) {
+          const res = await revokeOne('scanner_invites', device.invite_id, 'Koden hittades inte.')
+          if (!res.ok) return res
+        }
+      }
       return await revokeOne('scanner_devices', body.device_id, 'Telefonen hittades inte.')
 
     case 'revoke_invite':

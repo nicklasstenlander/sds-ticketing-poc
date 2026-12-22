@@ -368,9 +368,15 @@ Deno.serve(async (req: Request) => {
     message = groupAdmitMessage(checkedInAtResponse)
   }
 
+  // Namnet lämnas inte ut när biljettens föreställning ligger utanför
+  // telefonens dagar. Titel och tid är kvar, så att personalen kan hjälpa
+  // någon som kommit på fel dag.
+  const showHolderName =
+    scanner.kind !== 'device' || isEventInRange(event?.starts_at ?? null, scanner.dateFrom, scanner.dateTo)
+
   return jsonResponse({
     result: outcome.result,
-    holder_name: ticket.holder_name,
+    holder_name: showHolderName ? ticket.holder_name : null,
     event_title: eventTitle,
     ticket_type: ticketType,
     ticket_is_free: ticketIsFree,

@@ -8,7 +8,7 @@ import { callFunction } from '../lib/functionsApi'
 import { supabase } from '../lib/supabaseClient'
 import { getActiveOrganizerId, setActiveOrganizerId } from '../lib/organizerContext'
 import { formatStockholmDateTime, utcIsoToStockholmWallClock } from '../lib/stockholmTime'
-import { confirmDialog } from '../lib/confirmDialog'
+import { choiceDialog, confirmDialog } from '../lib/confirmDialog'
 import type { AdminEventRow } from '../lib/types'
 
 interface OrganizerSummary {
@@ -197,24 +197,30 @@ export function AdminScannerPage() {
 
   async function revoke(message: string, confirmLabel: string, body: Record<string, string>) {
     if (!(await confirmDialog(message, { confirmLabel, danger: true }))) return
+    await sendRevoke(body, body.invite_id)
+  }
+
+  async function sendRevoke(body: Record<string, string | boolean>, closedInviteId?: string) {
     try {
       await callFunction('admin-scanner-access', { auth: true, body })
-      if (body.action === 'revoke_all' || body.invite_id === created?.invite.id) setCreated(null)
+      if (body.action === 'revoke_all' || (closedInviteId && closedInviteId === created?.invite.id)) setCreated(null)
       await loadAccess()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Kunde inte stänga av.')
     }
   }
 
-  function revokeDevice(device: Device) {
+  async function revokeDevice(device: Device) {
+    const question = `Stänga av ${device.device_name}? Telefonen slutar fungera vid nästa skanning.`
+    const body = { action: 'revoke_device', device_id: device.id }
     // Den som har koden kan ansluta på nytt så länge koden gäller.
-    const codeStillValid = access?.invites.some((i) => i.id === device.invite_id)
-    return revoke(
-      `Stänga av ${device.device_name}? Telefonen slutar fungera vid nästa skanning.` +
-        (codeStillValid ? ' Koden den anslöt med gäller fortfarande. Stäng av den också om telefonen inte ska kunna ansluta igen.' : ''),
-      'Stäng av',
-      { action: 'revoke_device', device_id: device.id },
+    if (!access?.invites.some((i) => i.id === device.invite_id)) return revoke(question, 'Stäng av', body)
+    const choice = await choiceDialog(
+      `${question} Koden den anslöt med gäller fortfarande, så telefonen kan ansluta igen om du inte stänger av koden också. Andra anslutna telefoner påverkas inte.`,
+      { confirmLabel: 'Stäng av telefonen och koden', secondaryLabel: 'Bara telefonen', danger: true },
     )
+    if (choice === 'confirm') await sendRevoke({ ...body, also_invite: true }, device.invite_id)
+    if (choice === 'secondary') await sendRevoke(body)
   }
 
   function handleSwitchOrganizer(id: string) {
@@ -296,7 +302,7 @@ export function AdminScannerPage() {
                 </div>
                 <div className="flex flex-col gap-4 min-w-0">
                   <p className="font-mono font-bold text-3xl sm:text-5xl whitespace-nowrap">{created.code}</p>
-                  <p className="font-semibold">Öppna Rideau-appen → Mer → Anslut skanner</p>
+                  <p className="font-semibold">Öppna Rideau-appen → Anslut skanner</p>
                   <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                     <dt className="text-[var(--text-muted)]">Gäller</dt>
                     <dd>{formatDays(created.invite.date_from, created.invite.date_to)}</dd>

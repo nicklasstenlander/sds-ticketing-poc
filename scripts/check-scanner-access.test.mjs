@@ -101,6 +101,10 @@ eq(keys(doc.list_events.body), ['access', 'events'], 'docs: list-events')
 eq(doc.list_events.body.events.every((e) => typeof e.checkin_open === 'boolean'), true, 'docs: checkin_open')
 eq(keys(doc.scan_not_today.body), scanKeys, 'docs: not_today har samma nycklar som övriga skanningssvar')
 eq(doc.scan_not_today.body.message, notTodayMessage(doc.list_events.body.events[1].date, new Date(doc._now)), 'docs: not_today-texten är den servern skriver')
+const outside = doc.scan_wrong_event_outside_days.body
+eq(keys(outside), scanKeys, 'docs: biljett utanför telefonens dagar')
+eq([outside.holder_name, isEventInRange(outside.ticket_event_starts_at, doc.connect_ok.body.date_from, doc.connect_ok.body.date_to)], [null, false], 'docs: namnet är dolt och dagen ligger utanför')
+eq(outside.message, determineScanOutcome({ ...base, requestedEventId: 'e2', ticketEventTitle: outside.event_title, ticketEventStartsAt: outside.ticket_event_starts_at }).message, 'docs: texten är den servern skriver')
 eq(keys(doc.scan_unknown_or_other_organizer.body), scanKeys, 'docs: okänd kod')
 const config = read('supabase/config.toml')
 for (const [name, verify] of [['scanner-connect', false], ['scanner-disconnect', false], ['admin-scanner-access', true]]) {

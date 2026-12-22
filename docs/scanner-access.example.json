@@ -95,6 +95,24 @@
       "ticket_event_starts_at": null
     }
   },
+  "scan_wrong_event_outside_days": {
+    "status": 200,
+    "body": {
+      "result": "invalid",
+      "holder_name": null,
+      "event_title": "Nötknäpparen",
+      "ticket_type": null,
+      "ticket_is_free": null,
+      "order_summary": null,
+      "checked_in_at": null,
+      "message": "Biljetten gäller Nötknäpparen, 12 dec kl. 13:00",
+      "group_size": null,
+      "group_remaining": null,
+      "reason": "wrong_event",
+      "ticket_event_id": "66666666-6666-4666-8666-666666666666",
+      "ticket_event_starts_at": "2026-12-12T12:00:00Z"
+    }
+  },
   "scan_unknown_or_other_organizer": {
     "status": 200,
     "body": {

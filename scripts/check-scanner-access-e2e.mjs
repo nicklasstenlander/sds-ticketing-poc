@@ -254,7 +254,13 @@ try {
   ok(groupTomorrow.status === 409 && groupTomorrow.body.code === 'NOT_TODAY', '2: gruppinsläpp i morgon ger 409 NOT_TODAY', groupTomorrow)
   const wrong = await scan(keyA, tm1, evToday)
   ok(wrong.body.reason === 'wrong_event' && wrong.body.ticket_event_id === evTomorrow, '2: fel föreställning ger fortfarande wrong_event')
+  ok(wrong.body.holder_name === 'Test Person', '2: namnet visas när biljettens dag ingår i telefonens dagar', wrong)
   const [later] = await mkOrder(evLater)
+  const outside = await scan(keyA, later, evToday)
+  ok(outside.body.reason === 'wrong_event' && outside.body.holder_name === null && !JSON.stringify(outside).includes('Test Person'), '2: utanför telefonens dagar döljs namnet', outside)
+  ok(outside.body.event_title === 'A senare' && outside.body.ticket_event_starts_at !== null && outside.body.message.startsWith('Biljetten gäller A senare, '), '2: titel och tid finns kvar', outside)
+  await q(`update orders set archived_at=now() where id=(select order_id from tickets where ticket_code=$1)`, [later])
+  ok((await scan(keyA, later, evToday)).body.holder_name === null, '2: namnet döljs även när ordern är arkiverad')
   ok((await scan(keyA, later, evLater)).status === 403, '2: utanför intervallet ger 403')
   ok((await scan(keyA, g1)).status === 403, '2: utan event_id ger 403')
   ok((await scan(keyA, g1, 'inte-uuid')).status === 400, '2: trasigt event_id ger 400')
@@ -288,6 +294,16 @@ try {
   const keyAll = (await connect(invAll.body.code)).body.token
   await call('admin-scanner-access', { token: adminB, body: { action: 'revoke_all' } })
   ok((await call('list-events', { token: keyAll })).body.code === 'KEY_REVOKED' && (await connect(invAll.body.code)).status === 404, '3: stäng av alla tar både telefoner och koder')
+
+  const invBoth = await create(adminA, today, today)
+  const both1 = (await connect(invBoth.body.code)).body, both2 = (await connect(invBoth.body.code)).body
+  const revokeBoth = (token) => call('admin-scanner-access', { token, body: { action: 'revoke_device', device_id: both1.device_id, also_invite: true } })
+  ok((await revokeBoth(adminB)).status === 404 && (await call('list-events', { token: both1.token })).status === 200, '3: annan arrangör kan inte stänga av telefonen och koden')
+  await call('admin-scanner-access', { token: adminA, body: { action: 'revoke_device', device_id: both2.device_id } })
+  const both3 = await connect(invBoth.body.code)
+  ok(both3.status === 200, '3: "bara telefonen" lämnar koden öppen')
+  ok((await revokeBoth(adminA)).body.revoked === true && (await call('list-events', { token: both1.token })).body.code === 'KEY_REVOKED' && (await connect(invBoth.body.code)).status === 404, '3: "telefonen och koden" stänger av båda')
+  ok((await call('list-events', { token: both3.body.token })).status === 200, '3: kodens övriga telefoner fungerar fortfarande')
 
   // === 4. Fem telefoner per kod, även samtidigt ===
   const five = (await create(adminA, today, today)).body

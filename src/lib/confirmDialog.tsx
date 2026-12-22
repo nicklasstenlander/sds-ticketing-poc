@@ -8,14 +8,21 @@ interface ConfirmOptions {
   danger?: boolean
 }
 
+interface ChoiceOptions extends ConfirmOptions {
+  // Ett andra sätt att bekräfta, vid sidan av huvudvalet.
+  secondaryLabel?: string
+}
+
+type Choice = 'confirm' | 'secondary' | null
+
 function ConfirmDialog({
   message,
   options,
   onResult,
 }: {
   message: string
-  options: ConfirmOptions
-  onResult: (ok: boolean) => void
+  options: ChoiceOptions
+  onResult: (choice: Choice) => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -28,23 +35,28 @@ function ConfirmDialog({
       aria-describedby="confirm-message"
       onCancel={(e) => {
         e.preventDefault()
-        onResult(false)
+        onResult(null)
       }}
       onClick={(e) => {
-        if (e.target === ref.current) onResult(false)
+        if (e.target === ref.current) onResult(null)
       }}
     >
       <p id="confirm-message" className="confirm-message">
         {message}
       </p>
       <div className="confirm-actions">
-        <button type="button" className="btn-secondary" onClick={() => onResult(false)} autoFocus>
+        <button type="button" className="btn-secondary" onClick={() => onResult(null)} autoFocus>
           {options.cancelLabel ?? 'Avbryt'}
         </button>
+        {options.secondaryLabel && (
+          <button type="button" className="btn-secondary" onClick={() => onResult('secondary')}>
+            {options.secondaryLabel}
+          </button>
+        )}
         <button
           type="button"
           className={options.danger ? 'btn-primary btn-danger' : 'btn-primary'}
-          onClick={() => onResult(true)}
+          onClick={() => onResult('confirm')}
         >
           {options.confirmLabel ?? 'Bekräfta'}
         </button>
@@ -57,14 +69,19 @@ function ConfirmDialog({
 // med fokusfälla (native <dialog>.showModal()), Esc = avbryt och
 // avbryt som förvald knapp så att Enter aldrig råkar radera något.
 export function confirmDialog(message: string, options: ConfirmOptions = {}): Promise<boolean> {
+  return choiceDialog(message, options).then((choice) => choice === 'confirm')
+}
+
+// Samma dialog med två sätt att bekräfta. null = avbryt.
+export function choiceDialog(message: string, options: ChoiceOptions): Promise<Choice> {
   return new Promise((resolve) => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
-    const done = (ok: boolean) => {
+    const done = (choice: Choice) => {
       root.unmount()
       host.remove()
-      resolve(ok)
+      resolve(choice)
     }
     root.render(<ConfirmDialog message={message} options={options} onResult={done} />)
   })
