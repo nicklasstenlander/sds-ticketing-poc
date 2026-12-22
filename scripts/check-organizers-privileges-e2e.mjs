@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Läsrätten till organizers (*_organizers_column_privileges.sql). Kör de
+// Läs- och skrivrätten till organizers (*_organizers_column_privileges.sql). Kör de
 // riktiga funktionerna och webben mot en lokal databas och jämför FÖRE
 // (hela tabellen läsbar, som Supabases standard) med EFTER migrationen:
 // de interna kolumnerna ska gå att läsa före men inte efter, och varje
-// sida ska visa exakt samma sak. Rör aldrig produktionen.
+// sida ska visa exakt samma sak. Skrivning ska nekas, men admin ska kunna
+// byta arrangörens namn. Rör aldrig produktionen.
 //
 // Kräver samma som scripts/edge-harness.mjs:
 //   npm i --no-save pg@8 deno@2 && node scripts/check-organizers-privileges-e2e.mjs
@@ -28,7 +29,7 @@ const h = await startHarness({
   name: 'org-e2e',
   portBase: 57432,
   functions: ['admin-list-organizers', 'admin-events', 'admin-event-tickets', 'admin-recent-orders', 'admin-list-members', 'admin-ticket-types', 'admin-discount-codes',
-    'admin-scanner-access', 'admin-waitlist', 'admin-list-applications', 'admin-list-stuck-emails', 'admin-connect-stripe', 'public-fee-config'],
+    'admin-scanner-access', 'admin-waitlist', 'admin-list-applications', 'admin-list-stuck-emails', 'admin-connect-stripe', 'admin-update-organizer', 'public-fee-config'],
   env: { STRIPE_SECRET_KEY: 'sk_test_pahittad', RESEND_API_KEY: '' },
 })
 const { q, jwt, users } = h
@@ -67,6 +68,21 @@ try {
     for (const c of columns) if ((await rest(`organizers?select=${c}`, token)).status === 200) result.push(c)
     return result
   }
+
+  // === Skrivning: rättigheten i databasen, och försök genom API:et ===
+  const WRITES = ['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']
+  const dbRole = { anon: 'anon', inloggad: 'authenticated' }
+  const held = async (role) => {
+    const result = []
+    for (const p of WRITES) if ((await q(`select has_table_privilege($1, 'public.organizers', $2) x`, [role, p]))[0].x) result.push(p)
+    return result
+  }
+  const write = async (method, path, token, body) => {
+    const r = await fetch(`${h.restUrl}/${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+    const t = await r.text()
+    return { status: r.status, body: t ? JSON.parse(t) : null }
+  }
+  const snapshot = async () => JSON.stringify(await q(`select * from organizers order by id`))
 
   // === Webben ===
   vite = spawn(join(repo, 'node_modules/.bin/vite'), ['--port', String(WEB_PORT), '--strictPort', '--host', '127.0.0.1'], { cwd: repo, env: { ...process.env, VITE_SUPABASE_URL: h.url, VITE_SUPABASE_ANON_KEY: roles.anon, VITE_SENTRY_DSN: '' }, stdio: 'ignore' })
@@ -111,7 +127,8 @@ try {
   }
 
   // === FÖRE: standardrättigheten, som i produktion ===
-  await q(`grant select on table organizers to anon, authenticated`)
+  await q(`grant all on table organizers to anon, authenticated`)
+  for (const [who, role] of Object.entries(dbRole)) ok((await held(role)).length === WRITES.length, `före: ${who} har skrivrätt på tabellen (bristen finns)`, await held(role))
   for (const [who, token] of Object.entries(roles)) {
     const r = await readable(token)
     ok(r.includes('contact_email') && r.includes('stripe_account_id') && r.length === columns.length, `före: ${who} kan läsa alla ${columns.length} kolumner (bristen finns, och testet ser den)`, r)
@@ -129,6 +146,25 @@ try {
       ok(x.status >= 400 && x.body.code === '42501', `efter: ${who} nekas interna kolumner, ${label}`, x)
     }
   }
+  const rowsBefore = await snapshot()
+  for (const [who, token] of Object.entries(roles)) {
+    ok((await held(dbRole[who])).length === 0, `efter: ${who} har ingen skrivrätt kvar`, await held(dbRole[who]))
+    for (const [method, path, body] of [['POST', 'organizers', { name: 'Intrång', slug: 'intrang' }], ['PATCH', `organizers?id=eq.${A}`, { name: 'Intrång' }], ['DELETE', `organizers?id=eq.${A}`]]) {
+      const x = await write(method, path, token, body)
+      ok(x.status >= 400 && x.body?.code === '42501' && x.body.message === 'permission denied for table organizers', `efter: ${who} nekas ${method}`, x)
+    }
+    const client = await h.pool.connect()
+    try {
+      await client.query('begin')
+      await client.query(`set local role ${dbRole[who]}`)
+      const code = await client.query('truncate organizers cascade').then(() => 'gick', (e) => e.code)
+      ok(code === '42501', `efter: ${who} nekas TRUNCATE`, code)
+    } finally {
+      await client.query('rollback')
+      client.release()
+    }
+  }
+  ok(await snapshot() === rowsBefore, 'efter: inget försök har ändrat någon rad')
   const s = await rest('organizers?select=*&slug=eq.org-a', service)
   ok(s.status === 200 && s.body[0].contact_email === 'hemlig-org-a@example.com', 'efter: servern (service_role) läser allt')
   const after = await visitAll()
@@ -139,6 +175,14 @@ try {
     const at = [...a.text].findIndex((ch, i) => ch !== b.text[i])
     ok(a.text === b.text && a.text.includes(a.expected) && errors(a).length === 0 && errors(b).length === 0 && !a.text.includes('Failed to fetch'), `sidan är likadan och utan fel: ${key} (${a.text.length} tecken)`,
       { före: b.text.slice(Math.max(0, at - 60), at + 60), efter: a.text.slice(Math.max(0, at - 60), at + 60), fel: errors(a), felFöre: errors(b) })
+  }
+  // === Admin byter namn, som arrangör och som plattformsadmin ===
+  for (const [who, name] of [['arrangör', 'Nytt namn A'], ['plattformsadmin', 'Nytt namn B']]) {
+    const v = visitors[who]
+    const r = await fetch(`${h.url}/functions/v1/admin-update-organizer`, { method: 'POST', headers: { authorization: `Bearer ${v.token}`, 'content-type': 'application/json', ...(v.workspace && { 'x-organizer-id': v.workspace }) }, body: JSON.stringify({ name }) })
+    const saved = (await q(`select name from organizers where id=$1`, [A]))[0].name
+    const shown = (await rest('events?select=organizers(name)&slug=eq.visning', roles.anon)).body[0]?.organizers?.name
+    ok(r.status === 200 && saved === name && shown === name, `efter: ${who} kan ändra arrangörens namn, och webben får det nya`, { status: r.status, saved, shown })
   }
   ok(!after['besökare /evenemang'].text.includes('demovisning') && !after['besökare /skylt?o=l&e=alla&i=1'].text.includes('demovisning'), 'demoeventet är fortfarande dolt')
   ok(after['besökare /kop/visning'].text.includes('Org org-a') && /villkor/i.test(after['besökare /kop/visning'].text), 'köpsidan visar arrangör och köpvillkor')
