@@ -110,6 +110,8 @@ function single<T>(rel: T | T[] | null | undefined): T | null {
   return rel ?? null
 }
 
+type TicketStatus = 'valid' | 'checked_in' | 'void'
+
 interface ScanBody {
   ticket_code?: string
   device?: string
@@ -262,8 +264,7 @@ Deno.serve(async (req: Request) => {
       | null,
   )
 
-  const outcome = determineScanOutcome({
-    ticketStatus: ticket.status as 'valid' | 'checked_in' | 'void',
+  const outcomeParams = {
     eventStatus: event?.status ?? null,
     ticketEventId: ticket.event_id,
     requestedEventId,
@@ -275,7 +276,8 @@ Deno.serve(async (req: Request) => {
     ...(scanner.kind === 'device'
       ? { checkinOpen: isCheckinOpen(event?.starts_at ?? null, scanner.isDemo, new Date()) }
       : {}),
-  })
+  }
+  let outcome = determineScanOutcome({ ...outcomeParams, ticketStatus: ticket.status as TicketStatus })
 
   // Biljettyp + köpsammansättning (ordern A2) - bara för svar där
   // biljetten hittades OCH inte avvisas för inställt event/fel
@@ -316,15 +318,40 @@ Deno.serve(async (req: Request) => {
 
   if (outcome.result === 'ok') {
     const checkedInAt = new Date().toISOString()
-    const { error: updateError } = await supabase
+    // Villkoret status='valid' gör att bara EN av flera samtidiga skanningar
+    // kan checka in biljetten: raden lästes ovan utan lås, så den kan ha
+    // ändrats sedan dess.
+    const { data: updatedRows, error: updateError } = await supabase
       .from('tickets')
       .update({ status: 'checked_in', checked_in_at: checkedInAt, checked_in_by: device })
       .eq('id', ticket.id)
+      .eq('status', 'valid')
+      .select('id')
 
     if (updateError) {
       return jsonResponse({ error: `Kunde inte checka in: ${updateError.message}` }, 500)
     }
-    checkedInAtResponse = toIso8601Seconds(checkedInAt)
+    if (updatedRows.length > 0) {
+      checkedInAtResponse = toIso8601Seconds(checkedInAt)
+    } else {
+      // Någon annan hann före. Läs om raden och svara utifrån den: normalt
+      // "duplicate" med den andra skanningens tidpunkt, men "invalid" om
+      // biljetten i stället hann makuleras.
+      const { data: current, error: currentError } = await supabase
+        .from('tickets')
+        .select('status, checked_in_at')
+        .eq('id', ticket.id)
+        .maybeSingle()
+
+      if (currentError || !current || current.status === 'valid') {
+        return jsonResponse(
+          { error: `Kunde inte checka in: ${currentError?.message ?? 'biljetten ändrades samtidigt, skanna igen.'}` },
+          500,
+        )
+      }
+      outcome = determineScanOutcome({ ...outcomeParams, ticketStatus: current.status as TicketStatus })
+      if (outcome.result === 'duplicate') checkedInAtResponse = toIso8601Seconds(current.checked_in_at)
+    }
   } else if (outcome.result === 'duplicate') {
     checkedInAtResponse = toIso8601Seconds(ticket.checked_in_at)
   }

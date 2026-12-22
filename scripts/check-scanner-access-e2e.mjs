@@ -58,6 +58,7 @@ async function until(fn, label) {
 }
 
 let rtt = 0
+let beforeCheckin = null // körs innan en incheckning (PATCH tickets) når databasen
 const users = new Map() // JWT -> användar-id, i stället för Supabase Auth
 
 try {
@@ -116,7 +117,8 @@ try {
       res.writeHead(id ? 200 : 401, { 'content-type': 'application/json' })
       return res.end(JSON.stringify(id ? { id, aud: 'authenticated', email: 'test@example.com' } : { msg: 'invalid' }))
     }
-    setTimeout(() => {
+    setTimeout(async () => {
+      if (beforeCheckin && req.method === 'PATCH' && req.url.startsWith('/rest/v1/tickets')) await beforeCheckin()
       const up = http.request({ host: '127.0.0.1', port: REST_PORT, path: req.url.replace(/^\/rest\/v1/, ''), method: req.method, headers: req.headers, agent: keepAlive },
         (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res) })
       up.on('error', () => { res.writeHead(502); res.end() })
@@ -373,6 +375,41 @@ try {
   const logs = children.map((c) => c.log).join('\n')
   ok(![keyA, keyB, LEGACY, inviteA.body.code, inviteA.body.code.replace('-', ''), '203.0.113'].some((s) => logs.includes(s)), 'loggarna innehåller inga koder, nycklar eller IP-adresser')
   ok(logs.includes('legacy token användes'), 'användning av delad token syns i loggen')
+
+  // === 8. Samtidiga skanningar av samma biljett ===
+  // Håller incheckningarna tills alla n har läst biljetten som 'valid', så
+  // att kapplöpningen inträffar varje gång och inte bara ibland.
+  const waitForAll = (n) => {
+    let arrived = 0, release
+    const all = new Promise((r) => { release = r })
+    return () => {
+      if (++arrived === n) release()
+      return Promise.race([all, sleep(5000).then(() => { throw new Error(`bara ${arrived} av ${n} incheckningar kom fram`) })])
+    }
+  }
+  const keyRace = (await connect((await create(adminA, today, today)).body.code)).body.token
+  for (const [label, token] of [['delad token', LEGACY], ['telefonens nyckel', keyRace]]) {
+    for (const n of [2, 8]) {
+      const [code] = await mkOrder(evToday, 2)
+      beforeCheckin = waitForAll(n)
+      const res = await Promise.all(Array.from({ length: n }, (_, i) => call('scan-ticket', { token, body: { ticket_code: code, device: `E${i}`, event_id: evToday } })))
+      beforeCheckin = null
+      const winners = res.filter((r) => r.body.result === 'ok'), losers = res.filter((r) => r.body.result === 'duplicate')
+      ok(res.every((r) => r.status === 200) && winners.length === 1 && losers.length === n - 1, `8: ${n} samtidiga skanningar (${label}): exakt en ok, resten duplicate`, res.map((r) => r.body.result ?? r.body))
+      const row = await ticket(code)
+      const savedAt = `${row.checked_in_at?.toISOString().slice(0, 19)}Z`
+      ok(res.every((r) => r.body.checked_in_at === savedAt) && row.checked_in_by === `E${res.indexOf(winners[0])}`, `8: alla svar har den sparade tidpunkten (${label}, ${n})`, res.map((r) => r.body.checked_in_at))
+      const again = await scan(token, code, evToday)
+      ok(losers.every((r) => JSON.stringify(r.body) === JSON.stringify(again.body)), `8: förlorarens svar är identiskt med en vanlig "redan incheckad" (${label}, ${n})`, [losers[0]?.body, again.body])
+      const log = await q(`select result, count(*)::int c from ticket_scans where ticket_id=$1 group by 1 order by 1`, [row.id])
+      ok(JSON.stringify(log) === JSON.stringify([{ result: 'duplicate', c: n }, { result: 'ok', c: 1 }]), `8: loggen har en enda ok (${label}, ${n})`, log)
+    }
+  }
+  const [voidedMeanwhile] = await mkOrder(evToday)
+  beforeCheckin = () => q(`update tickets set status='void' where ticket_code=$1`, [voidedMeanwhile])
+  const late = await call('scan-ticket', { token: LEGACY, body: { ticket_code: voidedMeanwhile, event_id: evToday } })
+  beforeCheckin = null
+  ok(late.body.result === 'invalid' && late.body.checked_in_at === null && (await ticket(voidedMeanwhile)).status === 'void', '8: biljett som makuleras under skanningen släpps inte in', late.body)
 
   // === Tidmätning: 20 skanningar före och efter ===
   rtt = RTT_MS
