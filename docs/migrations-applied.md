@@ -56,6 +56,7 @@ migration bekräftas körd.
 | `20261013040000_core_event_stats_function.sql` | |
 | `20261221220158_split_paid_order.sql` | 2026-12-21 ² |
 | `20261222144343_scanner_access.sql` | 2026-12-22 ³ |
+| `20261222174433_organizers_column_privileges.sql` | 2026-12-22 ⁴ |
 
 ¹ Körd med `supabase db query --linked -f <fil>` (inte SQL Editor),
 PR #4. Verifierad samma dag: `cron.job` har en rad
@@ -73,6 +74,11 @@ direkt efteråt: funktionens logik är identisk med filen, EXECUTE bara för
 `begin;`/`commit;` eftersom verktyget kör allt i en egen transaktion.
 Versionen i filnamnet är den som registrerades. Funktionerna, rättigheterna
 och cron-jobbet kontrollerades direkt efteråt.
+
+⁴ Körd efter Nicklas OK via Supabase MCP (`apply_migration`), utan filens
+kommentarer. Versionen i filnamnet är den som registrerades. Direkt efteråt
+kontrollerades med webbens publika nyckel att bara `id`, `name`, `slug`,
+`terms_url` och `is_demo` går att läsa, och att de publika sidorna fungerar.
 
 ## Katalogkontroll 2026-10-27
 
