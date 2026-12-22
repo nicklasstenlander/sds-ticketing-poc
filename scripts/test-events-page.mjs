@@ -59,6 +59,7 @@ const EVENTS = [
   }),
   event('julshow', 'Julshow', '2026-12-19T16:00:00Z', { ticket_types: ticket(0) }),
   event('workshop', 'Workshop', null),
+  event('demo', 'Demoföreställning', '2026-12-04T16:00:00Z', { organizers: { name: 'Testscenen', slug: 'testscenen', is_demo: true } }),
 ]
 
 let failures = 0
@@ -100,6 +101,8 @@ try {
     if (url.startsWith(`http://localhost:${PORT}`)) return route.continue()
     return route.abort()
   })
+  // Datumen ovan är fasta, så klockan måste också vara det.
+  await context.clock.setFixedTime(new Date('2026-10-25T12:00:00Z'))
   const page = await context.newPage()
   const pageErrors = []
   page.on('pageerror', (e) => pageErrors.push(e.message))

@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["88HWZGF4LP.se.sollentunadans.Rideau"],
+        "components": [{ "/": "/app/*" }]
+      }
+    ]
+  }
+}

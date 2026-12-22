@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- Länken "Visa i Rideau-appen": /app/biljett/#order=<uuid>. Har telefonen
+     appen öppnas den direkt. Annars skickar sidan vidare till ordens
+     bekräftelsesida. Order-id:t fungerar som nyckel till biljetterna, så
+     det ligger efter # och sidan laddar inget utifrån. -->
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Dina biljetter – Rideau</title>
+    <link rel="icon" href="../../favicon-32.png" />
+    <script>
+      ;(function () {
+        var match = /^#order=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(location.hash)
+        if (match) location.replace('../../#/biljett?order=' + match[1].toLowerCase())
+      })()
+    </script>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #fafaf8; color: #171717; font: 17px/1.5 system-ui, sans-serif; }
+      main { max-width: 30rem; padding: 32px 24px; }
+      img { width: 160px; height: auto; margin-bottom: 32px; }
+      h1 { font-size: 28px; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 12px; }
+      p { margin: 0 0 12px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="../../rideau-logo.svg" alt="Rideau" />
+      <h1>Dina biljetter</h1>
+      <p>Länken är inte komplett. Öppna den igen från ditt biljettmejl. Biljetterna finns också i själva mejlet.</p>
+    </main>
+  </body>
+</html>

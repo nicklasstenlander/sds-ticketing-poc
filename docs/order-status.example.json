@@ -1,0 +1,169 @@
+{
+  "_comment": "Exempelsvar från order-status. Skyddas av scripts/check-app-contract.mjs. Beskrivs i docs/APP_API.md. Koder och id:n är påhittade.",
+  "paid": {
+    "status": "paid",
+    "ticket_count": 3,
+    "tickets": [
+      {
+        "ticket_code": "EXEMPEL1111111111111111111",
+        "qr_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/qr/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/11111111-1111-4111-8111-111111111111.png",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "ticket_type": "Vuxen",
+        "is_free": false,
+        "status": "valid"
+      },
+      {
+        "ticket_code": "EXEMPEL2222222222222222222",
+        "qr_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/qr/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/22222222-2222-4222-8222-222222222222.png",
+        "id": "22222222-2222-4222-8222-222222222222",
+        "ticket_type": "Vuxen",
+        "is_free": false,
+        "status": "checked_in"
+      },
+      {
+        "ticket_code": "EXEMPEL3333333333333333333",
+        "qr_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/qr/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/33333333-3333-4333-8333-333333333333.png",
+        "id": "33333333-3333-4333-8333-333333333333",
+        "ticket_type": "Barn under 3 år",
+        "is_free": true,
+        "status": "valid"
+      }
+    ],
+    "event": {
+      "title": "Vinterföreställning",
+      "venue": "Aulan, Turebergsskolan",
+      "starts_at": "2027-01-16T13:00:00Z",
+      "slug": "vinterforestallning",
+      "status": "published",
+      "organizer_name": "Sollentuna Dans & Scenskola",
+      "poster_landscape_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/landscape.webp",
+      "poster_portrait_url": null
+    },
+    "related_orders": []
+  },
+  "paid_split": {
+    "status": "paid",
+    "ticket_count": 1,
+    "tickets": [
+      {
+        "ticket_code": "EXEMPEL1111111111111111111",
+        "qr_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/qr/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/11111111-1111-4111-8111-111111111111.png",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "ticket_type": "Vuxen",
+        "is_free": false,
+        "status": "valid"
+      }
+    ],
+    "event": {
+      "title": "Vinterföreställning",
+      "venue": "Aulan, Turebergsskolan",
+      "starts_at": "2027-01-16T13:00:00Z",
+      "slug": "vinterforestallning",
+      "status": "published",
+      "organizer_name": "Sollentuna Dans & Scenskola",
+      "poster_landscape_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/landscape.webp",
+      "poster_portrait_url": null
+    },
+    "related_orders": [
+      "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    ]
+  },
+  "paid_older_order": {
+    "status": "paid",
+    "ticket_count": 1,
+    "tickets": [
+      {
+        "ticket_code": "EXEMPEL4444444444444444444",
+        "qr_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/qr/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/44444444-4444-4444-8444-444444444444.png",
+        "id": "44444444-4444-4444-8444-444444444444",
+        "ticket_type": "Vuxen",
+        "is_free": null,
+        "status": "valid"
+      }
+    ],
+    "event": {
+      "title": "Vinterföreställning",
+      "venue": "Aulan, Turebergsskolan",
+      "starts_at": "2027-01-16T13:00:00Z",
+      "slug": "vinterforestallning",
+      "status": "published",
+      "organizer_name": "Sollentuna Dans & Scenskola",
+      "poster_landscape_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/landscape.webp",
+      "poster_portrait_url": null
+    },
+    "related_orders": []
+  },
+  "paid_event_cancelled": {
+    "status": "paid",
+    "ticket_count": 1,
+    "tickets": [
+      {
+        "ticket_code": "EXEMPEL1111111111111111111",
+        "qr_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/qr/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/11111111-1111-4111-8111-111111111111.png",
+        "id": "11111111-1111-4111-8111-111111111111",
+        "ticket_type": "Vuxen",
+        "is_free": false,
+        "status": "valid"
+      }
+    ],
+    "event": {
+      "title": "Vinterföreställning",
+      "venue": "Aulan, Turebergsskolan",
+      "starts_at": "2027-01-16T13:00:00Z",
+      "slug": "vinterforestallning",
+      "status": "cancelled",
+      "organizer_name": "Sollentuna Dans & Scenskola",
+      "poster_landscape_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/landscape.webp",
+      "poster_portrait_url": null
+    },
+    "related_orders": []
+  },
+  "pending": {
+    "status": "pending",
+    "ticket_count": null,
+    "tickets": null,
+    "event": {
+      "title": "Vinterföreställning",
+      "venue": "Aulan, Turebergsskolan",
+      "starts_at": "2027-01-16T13:00:00Z",
+      "slug": "vinterforestallning",
+      "status": "published",
+      "organizer_name": "Sollentuna Dans & Scenskola",
+      "poster_landscape_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/landscape.webp",
+      "poster_portrait_url": null
+    },
+    "related_orders": []
+  },
+  "expired": {
+    "status": "expired",
+    "ticket_count": null,
+    "tickets": null,
+    "event": {
+      "title": "Vinterföreställning",
+      "venue": "Aulan, Turebergsskolan",
+      "starts_at": "2027-01-16T13:00:00Z",
+      "slug": "vinterforestallning",
+      "status": "published",
+      "organizer_name": "Sollentuna Dans & Scenskola",
+      "poster_landscape_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/landscape.webp",
+      "poster_portrait_url": null
+    },
+    "related_orders": []
+  },
+  "refunded": {
+    "status": "cancelled",
+    "ticket_count": null,
+    "tickets": null,
+    "event": {
+      "title": "Vinterföreställning",
+      "venue": "Aulan, Turebergsskolan",
+      "starts_at": "2027-01-16T13:00:00Z",
+      "slug": "vinterforestallning",
+      "status": "published",
+      "organizer_name": "Sollentuna Dans & Scenskola",
+      "poster_landscape_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/exempel/landscape.webp",
+      "poster_portrait_url": null
+    },
+    "related_orders": []
+  }
+}

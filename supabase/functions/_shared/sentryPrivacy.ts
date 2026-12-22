@@ -142,6 +142,10 @@ const SECRET_RES = [
   /\bsb_secret_[A-Za-z0-9_-]+\b/g,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
+  // Order-id:t är nyckeln till biljetterna (bekräftelsesidan, appens
+  // länkar och QR-bildernas adress), även i text utan fullständig URL.
+  /\border(?:_id)?=[0-9a-f-]{36}/gi,
+  /\/qr\/[0-9a-f-]{36}/gi,
 ]
 
 function normalizeKey(key: string): string {
@@ -150,7 +154,7 @@ function normalizeKey(key: string): string {
 
 function isSensitiveQueryKey(key: string): boolean {
   const normalized = normalizeKey(key)
-  if (EXACT_OBJECT_KEYS.has(normalized) || NAME_KEYS.has(normalized)) return true
+  if (normalized === 'order' || EXACT_OBJECT_KEYS.has(normalized) || NAME_KEYS.has(normalized)) return true
   return SENTRY_KEY_DENY.some((part) => normalized.includes(normalizeKey(part)))
 }
 

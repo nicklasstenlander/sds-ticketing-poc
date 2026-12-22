@@ -15,10 +15,12 @@ import { isLowStock } from '../lib/lowStock'
 
 interface EventWithTicketTypes extends EventRow {
   ticket_types: TicketTypeRow[]
-  organizers: EventOrganizerRelation | EventOrganizerRelation[] | null
+  organizers: EventOrganizer | EventOrganizer[] | null
 }
 
-function organizerOf(e: EventWithTicketTypes): EventOrganizerRelation | undefined {
+type EventOrganizer = EventOrganizerRelation & { is_demo?: boolean }
+
+function organizerOf(e: EventWithTicketTypes): EventOrganizer | undefined {
   return Array.isArray(e.organizers) ? e.organizers[0] : (e.organizers ?? undefined)
 }
 
@@ -380,11 +382,12 @@ export function EventsPage() {
     async function load() {
       const { data, error } = await supabase
         .from('events')
-        .select('*, ticket_types(*), organizers(name, slug)')
+        .select('*, ticket_types(*), organizers(name, slug, is_demo)')
         .order('starts_at', { ascending: true })
       if (cancelled) return
       if (error) setError(true)
-      else setEvents(data as unknown as EventWithTicketTypes[])
+      // Demoarrangörens event nås bara via sin direktlänk till köpsidan.
+      else setEvents((data as unknown as EventWithTicketTypes[]).filter((e) => !organizerOf(e)?.is_demo))
     }
     load()
     return () => {

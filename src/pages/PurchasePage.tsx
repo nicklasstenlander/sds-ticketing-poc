@@ -14,6 +14,7 @@ import { monogram } from '../lib/monogram'
 import { posterVars } from '../lib/posterVars'
 import { loadPurchaseDraft, savePurchaseDraft, clearPurchaseDraft } from '../lib/purchaseDraft'
 import { isLowStock } from '../lib/lowStock'
+import { MAX_TOTAL_QTY } from '../../supabase/functions/_shared/purchaseLimits.ts'
 
 interface CreateOrderResponse {
   checkout_url: string
@@ -42,8 +43,6 @@ function CountdownUnit({ value, label }: { value: number; label: string }) {
     </div>
   )
 }
-
-const MAX_TOTAL_QTY = 6
 
 // Ordern 2026-10-03 (A6), avsnitt 1: texten ska gå att ändra lätt, och
 // SKA granskas av revisor/jurist innan Live-försäljning - ändra bara

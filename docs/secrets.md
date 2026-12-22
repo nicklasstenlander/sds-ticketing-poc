@@ -17,6 +17,7 @@ värden ska finnas i 1Password.
 | `RESEND_API_KEY` | mail-utskick (bekräftelse, admin-inbjudan, m.fl.) | API-nyckel till Resend. |
 | `RESEND_FROM` | samma | Avsändaradress för utgående mail. |
 | `FRONTEND_BASE_URL` | `create-order`, `public-apply-organizer`, `admin-invite-member` | Basen för länkar som skickas i mail/redirects (t.ex. tillbaka till köpsidan). |
+| `APP_LINKS_ENABLED` | `_shared/appLinks.ts` (alla funktioner som skickar biljettmejl) | Valfri. `true` visar knappen "Visa i Rideau-appen" i biljettmejlen. Allt annat, eller ingen secret, är avstängt. Sätts först när appen finns i App Store. |
 | `APPLICATION_NOTIFY_EMAIL` | `public-apply-organizer` | Valfri. Mottagare av notismejlet när någon skickar en arrangörsansökan från Kontakt-sidan. Utan secret används nicklas.stenlander@me.com. |
 | `CRON_SECRET` | `release-expired-orders` | Delas med GitHub Actions-schemat (`release-expired-orders.yml`) som auktorisering för cron-anropet. |
 | `SENTRY_DSN` | alla edge functions | Publik Sentry-klientnyckel (samma värde som `VITE_SENTRY_DSN`). Saknas den körs funktionerna utan felrapportering. Inte en hemlighet, men sätts som secret så den inte hårdkodas. |
