@@ -17,6 +17,7 @@
 // misslyckas mailet blockeras ändå inte svaret till den sökande) ->
 // {success:true}.
 import { captureEdgeException, instrumentEdgeFunctions } from '../_shared/sentry.ts'
+import { clientIp } from '../_shared/clientIp.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 
@@ -50,14 +51,6 @@ function escapeHtml(value: string): string {
 
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000 // 1 timme
 const RATE_LIMIT_MAX_ATTEMPTS = 3 // en 4:e ansökan från samma IP inom fönstret nekas
-
-function getClientIp(req: Request): string {
-  // Supabase Edge Functions körs bakom en proxy - x-forwarded-for
-  // innehåller kedjan av mellanled, klientens egen IP är den FÖRSTA.
-  const forwardedFor = req.headers.get('x-forwarded-for')
-  if (forwardedFor) return forwardedFor.split(',')[0].trim()
-  return req.headers.get('cf-connecting-ip') ?? 'okänd'
-}
 
 async function sendAdminNotification(params: { organizerName: string; email: string; message: string }) {
   const resendApiKey = Deno.env.get('RESEND_API_KEY')
@@ -135,20 +128,21 @@ Deno.serve(async (req: Request) => {
   }
 
   const supabase = createAdminClient()
-  const clientIp = getClientIp(req)
+  // Saknas adressen delar alla sådana anrop en spärr - hellre det än ingen.
+  const ip = clientIp(req) ?? 'okänd'
 
   // === 2. Hastighetsbegränsning per IP ===
   // Loggar det här anropet FÖRST, räknar sedan alla anrop (inklusive det
   // här) inom fönstret - det gör att en 4:e, 5:e, 6:e osv ansökan i rad
   // förblir nekad, inte bara exakt den 4:e.
-  await supabase.from('form_submission_attempts').insert({ form: FORM_NAME, ip_address: clientIp })
+  await supabase.from('form_submission_attempts').insert({ form: FORM_NAME, ip_address: ip })
 
   const windowStart = new Date(Date.now() - RATE_LIMIT_WINDOW_MS).toISOString()
   const { count: attemptCount } = await supabase
     .from('form_submission_attempts')
     .select('id', { count: 'exact', head: true })
     .eq('form', FORM_NAME)
-    .eq('ip_address', clientIp)
+    .eq('ip_address', ip)
     .gte('created_at', windowStart)
 
   if ((attemptCount ?? 0) > RATE_LIMIT_MAX_ATTEMPTS) {
