@@ -396,7 +396,7 @@ try {
 
   // === Rollback går att köra ===
   rtt = 0
-  await pool.query(readFileSync(join(repo, 'supabase/rollbacks/20261222150000_scanner_access_rollback.sql'), 'utf8'))
+  await pool.query(readFileSync(join(repo, 'supabase/rollbacks/20261222144343_scanner_access_rollback.sql'), 'utf8'))
   await sleep(1000)
   ok((await call('old:admit-group', { token: LEGACY, body: { ticket_code: l1, event_id: evToday } })).status === 200, 'efter rollback fungerar den gamla admit-group')
   await pool.end()

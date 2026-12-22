@@ -1,4 +1,4 @@
--- Rollback för 20261222150000_scanner_access.sql.
+-- Rollback för 20261222144343_scanner_access.sql.
 --
 -- Deploya FÖRST tillbaka de gamla versionerna av list-events, scan-ticket
 -- och admit-group. Alla anslutna telefoner tappar sin nyckel, och kolumnen

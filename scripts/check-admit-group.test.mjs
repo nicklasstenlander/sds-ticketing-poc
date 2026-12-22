@@ -39,7 +39,7 @@ for (const code of ['WRONG_EVENT', 'ARCHIVED', 'EVENT_CANCELLED', 'ORDER_CANCELL
 eq(denialResponse('NÅGOT_NYTT').status, 409, 'Okänd nekandekod nekas (409), tolkas aldrig som lyckad')
 
 // Varje nekandekod som SQL-funktionen kan ge finns i kartan.
-const sql = read('supabase/migrations/20261222150000_scanner_access.sql').split('create function admit_group(')[1]
+const sql = read('supabase/migrations/20261222144343_scanner_access.sql').split('create function admit_group(')[1]
 const sqlCodes = [...sql.matchAll(/'denied', '([A-Z_]+)'/g)].map((m) => m[1])
 eq([...new Set(sqlCodes)].sort(), Object.keys(ADMIT_GROUP_DENIALS).sort(), 'admit_group() och denials.ts har exakt samma nekandekoder')
 

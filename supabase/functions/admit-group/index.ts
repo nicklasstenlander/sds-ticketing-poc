@@ -19,7 +19,7 @@
 //
 // Allt avgörs och skrivs atomärt i databasfunktionen admit_group() - den
 // här funktionen autentiserar, validerar indata och översätter svaret. Se
-// migrationen 20261222150000_scanner_access.sql för reglerna (void, redan
+// migrationen 20261222144343_scanner_access.sql för reglerna (void, redan
 // incheckade och andra event rörs aldrig) och för loggningen i
 // ticket_scans (result 'group_ok', via_ticket_id).
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'

@@ -12,7 +12,7 @@
 -- parametrar träffar fortfarande samma funktion). Kör migrationen FÖRE
 -- deploy av funktionerna.
 --
--- Rollback: supabase/rollbacks/20261222150000_scanner_access_rollback.sql
+-- Rollback: supabase/rollbacks/20261222144343_scanner_access_rollback.sql
 
 begin;
 
