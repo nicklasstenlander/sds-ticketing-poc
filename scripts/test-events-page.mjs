@@ -59,7 +59,7 @@ const EVENTS = [
   }),
   event('julshow', 'Julshow', '2026-12-19T16:00:00Z', { ticket_types: ticket(0) }),
   event('workshop', 'Workshop', null),
-  event('demo', 'Demoföreställning', '2026-12-04T16:00:00Z', { organizers: { name: 'Testscenen', slug: 'testscenen', is_demo: true } }),
+  event('demo', 'Demoföreställning', '2026-12-04T16:00:00Z', { poster_landscape_url: LANDSCAPE, organizers: { name: 'Testscenen', slug: 'testscenen', is_demo: true } }),
 ]
 
 let failures = 0
@@ -220,6 +220,19 @@ try {
   await page.locator('.feature-title').waitFor()
   check((await page.evaluate(() => document.documentElement.scrollWidth)) <= 390, 'telefon: ingen horisontell scroll')
   await page.screenshot({ path: path.join(OUT_DIR, 'phone-390.png'), fullPage: true })
+
+  // 9. Skylten (/skylt): demoevent visas varken med "alla" eller i en vald grupp.
+  for (const [label, e, expected] of [
+    ['alla', 'alla', ['COLOR ME']],
+    ['vald grupp', 'demo,color-me', ['COLOR ME']],
+    ['bara demoeventet valt', 'demo', []],
+  ]) {
+    await page.goto('about:blank')
+    await page.goto(`${BASE_URL}#/skylt?o=l&e=${e}`)
+    await page.locator(expected.length ? '.signage-slide' : '.signage-empty').first().waitFor()
+    const shown = await page.locator('.signage-poster img').evaluateAll((imgs) => imgs.map((i) => i.alt))
+    check(JSON.stringify(shown) === JSON.stringify(expected), `skylt, ${label}: inget demoevent`, JSON.stringify(shown))
+  }
 
   check(pageErrors.length === 0, 'inga JavaScript-fel på sidan', pageErrors.join(' | '))
   console.log(`\nSkärmbilder: ${OUT_DIR}`)
