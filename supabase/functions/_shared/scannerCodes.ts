@@ -80,10 +80,3 @@ export function ipBucket(ip: string): string {
   const groups = [...headGroups, ...Array(missing).fill('0'), ...tailGroups]
   return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`
 }
-
-/** Klientens adress från cf-connecting-ip. Cloudflare (framför Supabase)
- * skriver alltid över den, så klienten kan inte välja den själv. Använd
- * INTE x-forwarded-for här: dess första värde kommer från klienten. */
-export function clientIp(req: Request): string | null {
-  return req.headers.get('cf-connecting-ip')?.trim() || null
-}

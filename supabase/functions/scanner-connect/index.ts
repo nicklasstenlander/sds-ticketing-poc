@@ -13,10 +13,10 @@
 // kontroll och inlösen sker atomärt i redeem_scanner_invite().
 // Kod, nyckel och IP-adress får aldrig loggas.
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
+import { clientIp } from '../_shared/clientIp.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import {
-  clientIp,
   generateDeviceToken,
   hashClientIp,
   hashDeviceToken,
