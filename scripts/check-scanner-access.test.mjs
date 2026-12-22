@@ -8,8 +8,9 @@ import { readFileSync } from 'node:fs'
 import {
   computeRedeemUntil, isCheckinOpen, isEventInRange, isKeyExpired, isValidDate, nextDate, notTodayMessage, startOfStockholmDay, stockholmDate,
 } from '../supabase/functions/_shared/scannerRules.ts'
+import { clientIp } from '../supabase/functions/_shared/clientIp.ts'
 import {
-  clientIp, formatInviteCode, generateDeviceToken, generateInviteCode, hashClientIp, hashInviteCode, ipBucket, isDeviceToken, normalizeInviteCode,
+  formatInviteCode, generateDeviceToken, generateInviteCode, hashClientIp, hashInviteCode, ipBucket, isDeviceToken, normalizeInviteCode,
 } from '../supabase/functions/_shared/scannerCodes.ts'
 import { buildReasonFields, determineScanOutcome, scanLogResult } from '../supabase/functions/scan-ticket/determineScanOutcome.ts'
 
