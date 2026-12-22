@@ -24,8 +24,14 @@
 // föreställning", aldrig "duplicate" (det skulle avslöja att biljetten
 // redan är använd, se ordertextens A1).
 import { formatStockholmDateTimeSv } from '../_shared/salesState.ts'
+import { toIso8601Seconds } from '../_shared/time.ts'
 
 export type ScanResultValue = 'ok' | 'duplicate' | 'invalid'
+
+/** Maskinläsbar orsak till en avvisning (2026-12-22). Bara fel
+ * föreställning har en egen kod - det är det enda fall appen ska agera
+ * på (erbjuda byte av föreställning). Övriga avvisningar ger null. */
+export type ScanReason = 'wrong_event'
 
 export interface ScanOutcome {
   result: ScanResultValue
@@ -38,6 +44,7 @@ export interface ScanOutcome {
    * - den kopplingen råkar stämma idag men är inte tänkt att vara en
    * implicit kontrakt mellan de två filerna. */
   showTicketType: boolean
+  reason: ScanReason | null
 }
 
 export function determineScanOutcome(params: {
@@ -64,11 +71,11 @@ export function determineScanOutcome(params: {
   orderStatus: string | null
 }): ScanOutcome {
   if (params.orderArchivedAt || params.eventArchivedAt) {
-    return { result: 'invalid', message: 'Ordern är arkiverad', showTicketType: false }
+    return { result: 'invalid', message: 'Ordern är arkiverad', showTicketType: false, reason: null }
   }
 
   if (params.eventStatus === 'cancelled') {
-    return { result: 'invalid', message: 'Föreställningen är inställd', showTicketType: false }
+    return { result: 'invalid', message: 'Föreställningen är inställd', showTicketType: false, reason: null }
   }
 
   if (params.requestedEventId && params.requestedEventId !== params.ticketEventId) {
@@ -78,16 +85,56 @@ export function determineScanOutcome(params: {
       result: 'invalid',
       message: when ? `Biljetten gäller ${title}, ${when}` : `Biljetten gäller ${title}`,
       showTicketType: false,
+      reason: 'wrong_event',
     }
   }
 
   if (params.orderStatus === 'cancelled') {
-    return { result: 'invalid', message: 'Ordern är avbokad', showTicketType: false }
+    return { result: 'invalid', message: 'Ordern är avbokad', showTicketType: false, reason: null }
   }
 
-  if (params.ticketStatus === 'valid') return { result: 'ok', message: null, showTicketType: true }
-  if (params.ticketStatus === 'checked_in') return { result: 'duplicate', message: null, showTicketType: true }
-  return { result: 'invalid', message: null, showTicketType: true } // status === 'void'
+  if (params.ticketStatus === 'valid') return { result: 'ok', message: null, showTicketType: true, reason: null }
+  if (params.ticketStatus === 'checked_in') return { result: 'duplicate', message: null, showTicketType: true, reason: null }
+  return { result: 'invalid', message: null, showTicketType: true, reason: null } // status === 'void'
+}
+
+// === Orsak till avvisningen (2026-12-22) ===
+//
+// En telefon som står kvar på en tidigare föreställning nekar varje
+// giltig biljett till nästa, och i appen ser det likadant ut som en
+// okänd kod. Med de här fälten kan appen känna igen fallet och erbjuda
+// byte av föreställning utan att tolka `message`.
+
+export interface ScanReasonFields {
+  reason: ScanReason | null
+  ticket_event_id: string | null
+  ticket_event_starts_at: string | null
+}
+
+/** Svarets tre orsaksfält. Biljettens eget event lämnas bara ut vid fel
+ * föreställning. Funktionen får med flit inte biljettens status: svaret
+ * ska vara detsamma oavsett om biljetten redan är incheckad på sin egen
+ * föreställning. */
+export function buildReasonFields(params: {
+  reason: ScanReason | null
+  ticketEventId: string | null
+  ticketEventStartsAt: string | null
+}): ScanReasonFields {
+  if (params.reason !== 'wrong_event') {
+    return { reason: null, ticket_event_id: null, ticket_event_starts_at: null }
+  }
+  return {
+    reason: 'wrong_event',
+    ticket_event_id: params.ticketEventId,
+    ticket_event_starts_at: toIso8601Seconds(params.ticketEventStartsAt),
+  }
+}
+
+/** Värdet som loggas i ticket_scans.result. Loggen skiljer ut fel
+ * föreställning från övriga avvisningar - svarets `result` gör det inte
+ * (appen avkodar det som en strikt enum med tre värden). */
+export function scanLogResult(outcome: ScanOutcome): ScanResultValue | ScanReason {
+  return outcome.reason ?? outcome.result
 }
 
 // === Biljettyp + köpsammansättning (ordern A2) ===
