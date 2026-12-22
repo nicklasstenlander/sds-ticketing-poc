@@ -4,6 +4,7 @@ import { NavLink, useLocation } from 'react-router-dom'
 const ITEMS = [
   { to: '/admin', label: 'Föreställningar', end: true },
   { to: '/admin/dashboard', label: 'Översikt', end: false },
+  { to: '/admin/skanner', label: 'Skanner', end: false },
   { to: '/admin/organizers', label: 'Arrangörer', end: false },
   { to: '/admin/stripe-installning', label: 'Betalningar', end: false },
   { to: '/admin/embed', label: 'Bädda in', end: false },

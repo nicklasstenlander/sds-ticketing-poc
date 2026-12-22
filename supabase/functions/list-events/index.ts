@@ -2,13 +2,16 @@
 //
 // Anropas av den framtida iOS-scanner-appen. Returnerar publicerade events
 // (id, titel, datum, antal sålda biljetter) så appen kan visa en lista att
-// välja event att scanna mot. Autentiseras med en statisk bearer-token
-// (Supabase secret SCANNER_BEARER_TOKEN) - samma token som scan-ticket.
+// välja event att scanna mot. Samma behörighet som scan-ticket, se
+// _shared/scannerAuth.ts. Med telefonens egen nyckel (2026-12-22) listas
+// bara arrangörens event inom nyckelns datum, varje event får
+// checkin_open, och svaret får access { organizer_name, date_from, date_to }.
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
-import { bearerTokenFrom, timingSafeEqual } from '../_shared/adminToken.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { toIso8601Seconds } from '../_shared/time.ts'
+import { resolveScanner } from '../_shared/scannerAuth.ts'
+import { isCheckinOpen, nextDate, startOfStockholmDay } from '../_shared/scannerRules.ts'
 
 await instrumentEdgeFunctions()
 
@@ -20,21 +23,15 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'Metoden stöds inte.' }, 405)
   }
 
-  const scannerToken = Deno.env.get('SCANNER_BEARER_TOKEN')
-  if (!scannerToken) {
-    return jsonResponse({ error: 'SCANNER_BEARER_TOKEN är inte konfigurerad på servern.' }, 500)
-  }
-
-  const token = bearerTokenFrom(req)
-  if (!token || !timingSafeEqual(token, scannerToken)) {
-    return jsonResponse({ error: 'Ej behörig.' }, 401)
-  }
+  const auth = await resolveScanner(req)
+  if (!auth.ok) return auth.response
+  const scanner = auth.scanner
 
   const supabase = createAdminClient()
   // capacity/sold_count ligger direkt på events (delad kapacitetspool,
   // se rättelseordern 2026-08-05) - ingen aggregering över ticket_types
   // behövs längre här.
-  const { data, error } = await supabase
+  let query = supabase
     .from('events')
     .select('id, title, venue, starts_at, capacity, sold_count, poster_landscape_url, poster_portrait_url, organizers(name)')
     .eq('status', 'published')
@@ -43,6 +40,11 @@ Deno.serve(async (req: Request) => {
     // public-events.
     .is('archived_at', null)
     .order('starts_at', { ascending: true })
+  if (scanner.kind === 'device') {
+    query = query.eq('organizer_id', scanner.organizerId).gte('starts_at', startOfStockholmDay(scanner.dateFrom))
+    if (scanner.dateTo) query = query.lt('starts_at', startOfStockholmDay(nextDate(scanner.dateTo)))
+  }
+  const { data, error } = await query
 
   if (error) {
     return jsonResponse({ error: `Kunde inte hämta events: ${error.message}` }, 500)
@@ -77,6 +79,7 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  const now = new Date()
   const events = publishedEvents.map((e) => {
     const organizer = Array.isArray(e.organizers) ? e.organizers[0] : e.organizers
     return {
@@ -90,8 +93,15 @@ Deno.serve(async (req: Request) => {
       poster_landscape_url: e.poster_landscape_url,
       poster_portrait_url: e.poster_portrait_url,
       organizer_name: organizer?.name ?? null,
+      ...(scanner.kind === 'device' ? { checkin_open: isCheckinOpen(e.starts_at, scanner.isDemo, now) } : {}),
     }
   })
 
+  if (scanner.kind === 'device') {
+    return jsonResponse({
+      events,
+      access: { organizer_name: scanner.organizerName, date_from: scanner.dateFrom, date_to: scanner.dateTo },
+    })
+  }
   return jsonResponse({ events })
 })

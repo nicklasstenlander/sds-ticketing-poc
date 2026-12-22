@@ -55,6 +55,7 @@ migration bekräftas körd.
 | `20261013030000_finalize_paid_order_expanded.sql` | |
 | `20261013040000_core_event_stats_function.sql` | |
 | `20261221220158_split_paid_order.sql` | 2026-12-21 ² |
+| `20261222150000_scanner_access.sql` | |
 
 ¹ Körd med `supabase db query --linked -f <fil>` (inte SQL Editor),
 PR #4. Verifierad samma dag: `cron.job` har en rad
