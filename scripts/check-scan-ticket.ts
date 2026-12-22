@@ -4,11 +4,18 @@
 // veta vilken föreställning den släpper in till" 2026-10-06, A1 - fel
 // föreställning; ordern "Skannern ska visa vilken typ av biljett som
 // skannas" 2026-10-07, A2 - biljettyp/gratis-flagga/köpsammansättning,
-// och validateScanResponseShape/docs/scan-response.example.json).
+// och validateScanResponseShape/docs/scan-response.example.json; samt
+// orsaksfälten reason/ticket_event_id/ticket_event_starts_at 2026-12-22).
 //
 // Kör: deno run --allow-env --allow-read scripts/check-scan-ticket.ts
 
-import { buildTicketTypeInfo, determineScanOutcome, type OrderItemForScan } from '../supabase/functions/scan-ticket/determineScanOutcome.ts'
+import {
+  buildReasonFields,
+  buildTicketTypeInfo,
+  determineScanOutcome,
+  scanLogResult,
+  type OrderItemForScan,
+} from '../supabase/functions/scan-ticket/determineScanOutcome.ts'
 
 let failures = 0
 function assertEqual(actual: unknown, expected: unknown, label: string) {
@@ -35,7 +42,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'ok', message: null, showTicketType: true },
+  { result: 'ok', message: null, showTicketType: true, reason: null },
   'Inget event_id (gammal app), giltig biljett -> ok, oförändrat',
 )
 assertEqual(
@@ -50,7 +57,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'duplicate', message: null, showTicketType: true },
+  { result: 'duplicate', message: null, showTicketType: true, reason: null },
   'Inget event_id, redan incheckad -> duplicate, oförändrat (showTicketType=true, ordern A2 kräver synlig typ även vid "redan incheckad")',
 )
 assertEqual(
@@ -65,7 +72,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'invalid', message: null, showTicketType: true },
+  { result: 'invalid', message: null, showTicketType: true, reason: null },
   'Inget event_id, annullerad biljett -> invalid (inget meddelande), oförändrat',
 )
 
@@ -84,7 +91,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'ok', message: null, showTicketType: true },
+  { result: 'ok', message: null, showTicketType: true, reason: null },
   'event_id matchar biljettens event -> ok',
 )
 
@@ -105,7 +112,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'invalid', message: 'Biljetten gäller TEST skanner B, 12 dec kl. 15:00', showTicketType: false },
+  { result: 'invalid', message: 'Biljetten gäller TEST skanner B, 12 dec kl. 15:00', showTicketType: false, reason: 'wrong_event' },
   'Oanvänd biljett, FEL föreställning vald -> invalid + "Biljetten gäller ...", showTicketType=false (ordern A2 - typen döljs vid fel föreställning)',
 )
 assertEqual(
@@ -120,7 +127,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'invalid', message: 'Biljetten gäller TEST skanner B, 12 dec kl. 15:00', showTicketType: false },
+  { result: 'invalid', message: 'Biljetten gäller TEST skanner B, 12 dec kl. 15:00', showTicketType: false, reason: 'wrong_event' },
   'REDAN INCHECKAD biljett (på sitt eget event), FEL föreställning vald -> invalid + samma meddelande, INTE "duplicate" (avslöjar inte att den redan är använd)',
 )
 assertEqual(
@@ -135,7 +142,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'invalid', message: 'Biljetten gäller TEST skanner B, 12 dec kl. 15:00', showTicketType: false },
+  { result: 'invalid', message: 'Biljetten gäller TEST skanner B, 12 dec kl. 15:00', showTicketType: false, reason: 'wrong_event' },
   'Annullerad biljett, FEL föreställning vald -> samma "fel föreställning"-meddelande, inte tyst',
 )
 assertEqual(
@@ -150,7 +157,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'invalid', message: 'Biljetten gäller en annan föreställning', showTicketType: false },
+  { result: 'invalid', message: 'Biljetten gäller en annan föreställning', showTicketType: false, reason: 'wrong_event' },
   'Fel föreställning, saknad titel/starttid -> rimlig reservtext istället för att krascha',
 )
 
@@ -171,7 +178,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'invalid', message: 'Ordern är arkiverad', showTicketType: false },
+  { result: 'invalid', message: 'Ordern är arkiverad', showTicketType: false, reason: null },
   'Arkiverad order (eventet oarkiverat) -> invalid, samma result som inställt/duplicate, showTicketType=false',
 )
 assertEqual(
@@ -186,7 +193,7 @@ assertEqual(
     eventArchivedAt: '2026-10-12T10:00:00Z',
     orderStatus: 'paid',
   }),
-  { result: 'invalid', message: 'Ordern är arkiverad', showTicketType: false },
+  { result: 'invalid', message: 'Ordern är arkiverad', showTicketType: false, reason: null },
   'Arkiverat event (ordern oarkiverad) -> invalid, samma som ovan',
 )
 assertEqual(
@@ -201,7 +208,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'invalid', message: 'Ordern är arkiverad', showTicketType: false },
+  { result: 'invalid', message: 'Ordern är arkiverad', showTicketType: false, reason: null },
   'Arkiverad order, biljetten redan incheckad -> "arkiverad" vinner, INTE "duplicate" (avslöjar inte att den redan är använd, samma princip som fel föreställning)',
 )
 assertEqual(
@@ -216,7 +223,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'invalid', message: 'Ordern är arkiverad', showTicketType: false },
+  { result: 'invalid', message: 'Ordern är arkiverad', showTicketType: false, reason: null },
   'Arkiverad OCH inställt samtidigt -> "arkiverad" vinner (kontrolleras allra först)',
 )
 
@@ -238,7 +245,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'cancelled',
   }),
-  { result: 'invalid', message: 'Ordern är avbokad', showTicketType: false },
+  { result: 'invalid', message: 'Ordern är avbokad', showTicketType: false, reason: null },
   'orders.status=cancelled, biljetten ANDÅ "valid" (missat void) -> invalid, fångas ändå av skyddsnätet',
 )
 assertEqual(
@@ -253,7 +260,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'cancelled',
   }),
-  { result: 'invalid', message: 'Ordern är avbokad', showTicketType: false },
+  { result: 'invalid', message: 'Ordern är avbokad', showTicketType: false, reason: null },
   'orders.status=cancelled, biljetten redan incheckad -> "avbokad" vinner, INTE "duplicate"',
 )
 assertEqual(
@@ -268,7 +275,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'cancelled',
   }),
-  { result: 'invalid', message: 'Ordern är avbokad', showTicketType: false },
+  { result: 'invalid', message: 'Ordern är avbokad', showTicketType: false, reason: null },
   'orders.status=cancelled OCH biljetten redan void (normalfallet) -> samma "avbokad"-meddelande, inte tyst void',
 )
 assertEqual(
@@ -283,7 +290,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'cancelled',
   }),
-  { result: 'invalid', message: 'Ordern är arkiverad', showTicketType: false },
+  { result: 'invalid', message: 'Ordern är arkiverad', showTicketType: false, reason: null },
   'Arkiverad OCH avbokad samtidigt -> "arkiverad" vinner (kontrolleras allra först, samma princip som inställt)',
 )
 assertEqual(
@@ -298,7 +305,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'ok', message: null, showTicketType: true },
+  { result: 'ok', message: null, showTicketType: true, reason: null },
   'orders.status=paid (det normala) -> helt oförändrat, ok',
 )
 
@@ -318,7 +325,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'invalid', message: 'Föreställningen är inställd', showTicketType: false },
+  { result: 'invalid', message: 'Föreställningen är inställd', showTicketType: false, reason: null },
   'Inställt OCH fel föreställning samtidigt -> "inställd" vinner (kontrollordningen i ordern)',
 )
 
@@ -337,7 +344,7 @@ assertEqual(
     eventArchivedAt: null,
     orderStatus: 'paid',
   }),
-  { result: 'ok', message: null, showTicketType: true },
+  { result: 'ok', message: null, showTicketType: true, reason: null },
   'Okänd eventstatus (null) behandlas INTE som inställt',
 )
 
@@ -363,6 +370,70 @@ for (const c of combos) {
     `result "${outcome.result}" (${JSON.stringify(c)}) är ett av de tre värden appen känner till`,
   )
 }
+
+// === Orsaksfälten (2026-12-22): reason/ticket_event_id/
+// ticket_event_starts_at i svaret, och vad som loggas i ticket_scans. ===
+
+type OutcomeParams = Parameters<typeof determineScanOutcome>[0]
+
+/** Samma sammansättning som index.ts gör. */
+function reasonFieldsFor(params: OutcomeParams) {
+  return buildReasonFields({
+    reason: determineScanOutcome(params).reason,
+    ticketEventId: params.ticketEventId,
+    ticketEventStartsAt: params.ticketEventStartsAt,
+  })
+}
+
+const NO_REASON = { reason: null, ticket_event_id: null, ticket_event_starts_at: null }
+const WRONG_EVENT_SCAN: OutcomeParams = {
+  ticketStatus: 'valid',
+  eventStatus: 'published',
+  ticketEventId: EVENT_B,
+  requestedEventId: EVENT_A,
+  ticketEventTitle: 'TEST skanner B',
+  // Postgres-format (offset, mikrosekunder) - svaret ska ha Swift-formatet.
+  ticketEventStartsAt: '2026-12-12T14:00:00.123456+00:00',
+  orderArchivedAt: null,
+  eventArchivedAt: null,
+  orderStatus: 'paid',
+}
+
+for (const ticketStatus of ['valid', 'checked_in', 'void'] as const) {
+  const params = { ...WRONG_EVENT_SCAN, ticketStatus }
+  assertEqual(
+    reasonFieldsFor(params),
+    { reason: 'wrong_event', ticket_event_id: EVENT_B, ticket_event_starts_at: '2026-12-12T14:00:00Z' },
+    `Fel föreställning, biljettstatus ${ticketStatus} -> biljettens eget event och starttid, samma svar oavsett status`,
+  )
+  assertEqual(scanLogResult(determineScanOutcome(params)), 'wrong_event', `Fel föreställning (${ticketStatus}) loggas som wrong_event`)
+}
+assertEqual(
+  reasonFieldsFor({ ...WRONG_EVENT_SCAN, ticketEventStartsAt: null }),
+  { reason: 'wrong_event', ticket_event_id: EVENT_B, ticket_event_starts_at: null },
+  'Fel föreställning utan känd starttid -> reason och id ändå med',
+)
+
+const NOT_WRONG_EVENT: [string, Partial<OutcomeParams>, string][] = [
+  ['inget event_id (gammal app)', { requestedEventId: null }, 'ok'],
+  ['rätt föreställning', { requestedEventId: EVENT_B }, 'ok'],
+  ['redan incheckad på rätt föreställning', { requestedEventId: EVENT_B, ticketStatus: 'checked_in' }, 'duplicate'],
+  ['annullerad biljett', { requestedEventId: EVENT_B, ticketStatus: 'void' }, 'invalid'],
+  ['avbokad order', { requestedEventId: EVENT_B, orderStatus: 'cancelled' }, 'invalid'],
+  ['inställt event, även när fel föreställning är vald', { eventStatus: 'cancelled' }, 'invalid'],
+  ['arkiverad order, även när fel föreställning är vald', { orderArchivedAt: '2026-12-13T10:00:00Z' }, 'invalid'],
+  ['arkiverat event, även när fel föreställning är vald', { eventArchivedAt: '2026-12-13T10:00:00Z' }, 'invalid'],
+]
+for (const [label, overrides, logged] of NOT_WRONG_EVENT) {
+  const params = { ...WRONG_EVENT_SCAN, ...overrides }
+  assertEqual(reasonFieldsFor(params), NO_REASON, `${label} -> alla tre orsaksfälten null`)
+  assertEqual(scanLogResult(determineScanOutcome(params)), logged, `${label} -> loggas som ${logged}`)
+}
+assertEqual(
+  buildReasonFields({ reason: null, ticketEventId: null, ticketEventStartsAt: null }),
+  NO_REASON,
+  'Okänd kod -> fälten finns med, alla null',
+)
 
 // === event_id-formatvalidering (UUID_PATTERN i index.ts) - testas här
 // direkt mot samma reguljära uttryck, eftersom valideringen sker på
@@ -504,7 +575,7 @@ assertEqual(
 // === validateScanResponseShape + docs/scan-response.example.json ===
 //
 // Validerar att ett scan-ticket-svar har EXAKT de nycklar och typer
-// IOS_HANDOFF.md dokumenterar - inga fler, inga färre. Körs mot de fyra
+// IOS_HANDOFF.md dokumenterar - inga fler, inga färre. Körs mot
 // exempelsvaren i docs/scan-response.example.json (som appens egen
 // avkodningstest också kan återanvända som fixtur), plus några
 // medvetet trasiga svar för att bevisa att valideraren faktiskt
@@ -528,6 +599,9 @@ function validateScanResponseShape(value: unknown): string[] {
     'message',
     'group_size',
     'group_remaining',
+    'reason',
+    'ticket_event_id',
+    'ticket_event_starts_at',
   ]
   const actualKeys = Object.keys(obj).sort()
   const expectedSorted = [...expectedKeys].sort()
@@ -539,9 +613,19 @@ function validateScanResponseShape(value: unknown): string[] {
     errors.push(`result måste vara "ok"/"duplicate"/"invalid", fick ${JSON.stringify(obj.result)}`)
   }
 
-  for (const key of ['holder_name', 'event_title', 'ticket_type', 'checked_in_at', 'message']) {
+  for (const key of ['holder_name', 'event_title', 'ticket_type', 'checked_in_at', 'message', 'ticket_event_id', 'ticket_event_starts_at']) {
     const v = obj[key]
     if (v !== null && typeof v !== 'string') errors.push(`${key} måste vara text eller null, fick ${JSON.stringify(v)}`)
+  }
+
+  if (obj.reason !== null && obj.reason !== 'wrong_event') {
+    errors.push(`reason måste vara "wrong_event" eller null, fick ${JSON.stringify(obj.reason)}`)
+  }
+  if (obj.reason === 'wrong_event' && obj.result !== 'invalid') {
+    errors.push('reason "wrong_event" får bara förekomma med result "invalid"')
+  }
+  if (obj.reason === null && (obj.ticket_event_id !== null || obj.ticket_event_starts_at !== null)) {
+    errors.push('ticket_event_id/ticket_event_starts_at måste vara null när reason är null')
   }
 
   for (const key of ['group_size', 'group_remaining']) {
@@ -594,6 +678,16 @@ assertEqual(
   validateScanResponseShape({ ...(examples.normal_ticket as object), extra_field: 'ska inte få finnas' }).length > 0,
   true,
   'En extra, odokumenterad nyckel i svaret upptäcks',
+)
+assertEqual(
+  validateScanResponseShape({ ...(examples.normal_ticket as object), reason: 'okänd_orsak' }).length > 0,
+  true,
+  'Ett okänt värde i reason upptäcks',
+)
+assertEqual(
+  validateScanResponseShape({ ...(examples.normal_ticket as object), ticket_event_id: EVENT_B }).length > 0,
+  true,
+  'Biljettens event-id utan reason upptäcks',
 )
 assertEqual(
   validateScanResponseShape({ ...(examples.normal_ticket as object), ticket_is_free: 'ja' }).length > 0,

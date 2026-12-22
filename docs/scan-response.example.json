@@ -1,5 +1,5 @@
 {
-  "_description": "Fem kompletta exempelsvar från scan-ticket (ordern 'Skannern ska visa vilken typ av biljett som skannas' 2026-10-07, A2). Validerade mot schemat i scripts/check-scan-ticket.ts (validateScanResponseShape). Varje nyckel UTOM '_description' här är ett komplett, orört scan-ticket-svar - exakt de tio nycklar servern faktiskt skickar, inga fler, inga färre (tänkt att återanvändas som fixtur i appens egna avkodningstester, så inga extra '_note'-fält blandas in i själva svarsobjekten). Förklaringar till respektive exempel: normal_ticket = en vanlig betald vuxenbiljett. free_ticket = en genuint gratis biljettyp (list_price_ore=0) i ett köp som även innehöll två vuxenbiljetter (se order_summary). discounted_adult_not_free = en vuxenbiljett där en 100%-rabattkod gjorde det DEBITERADE priset (order_items.unit_price_ore) till 0, men listpriset (order_items.list_price_ore, radens pris FÖRE koden) fortfarande var >0 - ticket_is_free är därför korrekt false, exakt det fall ordertexten pekar ut ('En vuxenbiljett som blev gratis via rabattkod är alltså inte gratis i det här läget'). unknown_type = ticket_type_id null (t.ex. en gammal testbiljett) OCH inga hämtningsbara order_items - det ovanliga fallet då alla tre nya fälten är null SAMTIDIGT; vanligare är att order_summary ändå är satt trots att ticket_type är null, eftersom köpets sammansättning är oberoende av den enskilda biljettraden - anta inte att de alltid följs åt. group_ok_duplicate = en biljett som redan checkats in via 'Släpp in hela gruppen' (admit-group) och skannas igen - message förklarar det, group_remaining är 0 (\"Släpp in hela gruppen\"-ordern 2026-12-07; group_size/group_remaining är null för allt utom ok/duplicate).",
+  "_description": "Sex kompletta exempelsvar från scan-ticket (ordern 'Skannern ska visa vilken typ av biljett som skannas' 2026-10-07, A2). Validerade mot schemat i scripts/check-scan-ticket.ts (validateScanResponseShape). Varje nyckel UTOM '_description' här är ett komplett, orört scan-ticket-svar - exakt de tretton nycklar servern faktiskt skickar, inga fler, inga färre (tänkt att återanvändas som fixtur i appens egna avkodningstester, så inga extra '_note'-fält blandas in i själva svarsobjekten). Förklaringar till respektive exempel: normal_ticket = en vanlig betald vuxenbiljett. free_ticket = en genuint gratis biljettyp (list_price_ore=0) i ett köp som även innehöll två vuxenbiljetter (se order_summary). discounted_adult_not_free = en vuxenbiljett där en 100%-rabattkod gjorde det DEBITERADE priset (order_items.unit_price_ore) till 0, men listpriset (order_items.list_price_ore, radens pris FÖRE koden) fortfarande var >0 - ticket_is_free är därför korrekt false, exakt det fall ordertexten pekar ut ('En vuxenbiljett som blev gratis via rabattkod är alltså inte gratis i det här läget'). unknown_type = ticket_type_id null (t.ex. en gammal testbiljett) OCH inga hämtningsbara order_items - det ovanliga fallet då alla tre nya fälten är null SAMTIDIGT; vanligare är att order_summary ändå är satt trots att ticket_type är null, eftersom köpets sammansättning är oberoende av den enskilda biljettraden - anta inte att de alltid följs åt. group_ok_duplicate = en biljett som redan checkats in via 'Släpp in hela gruppen' (admit-group) och skannas igen - message förklarar det, group_remaining är 0 (\"Släpp in hela gruppen\"-ordern 2026-12-07; group_size/group_remaining är null för allt utom ok/duplicate). wrong_event = biljetten gäller en annan föreställning än den som är vald i appen (2026-12-22): result är fortfarande invalid, reason säger varför, och ticket_event_id/ticket_event_starts_at pekar ut biljettens egen föreställning. Svaret är detsamma oavsett om biljetten redan är incheckad där. De tre fälten är null i alla andra svar.",
   "normal_ticket": {
     "result": "ok",
     "holder_name": "Anna Andersson",
@@ -15,7 +15,10 @@
     "checked_in_at": "2026-05-10T17:58:03Z",
     "message": null,
     "group_size": 2,
-    "group_remaining": 1
+    "group_remaining": 1,
+    "reason": null,
+    "ticket_event_id": null,
+    "ticket_event_starts_at": null
   },
   "free_ticket": {
     "result": "ok",
@@ -36,7 +39,10 @@
     "checked_in_at": "2026-05-10T18:02:11Z",
     "message": null,
     "group_size": 3,
-    "group_remaining": 0
+    "group_remaining": 0,
+    "reason": null,
+    "ticket_event_id": null,
+    "ticket_event_starts_at": null
   },
   "discounted_adult_not_free": {
     "result": "ok",
@@ -53,7 +59,10 @@
     "checked_in_at": "2026-05-10T18:05:44Z",
     "message": null,
     "group_size": 1,
-    "group_remaining": 0
+    "group_remaining": 0,
+    "reason": null,
+    "ticket_event_id": null,
+    "ticket_event_starts_at": null
   },
   "unknown_type": {
     "result": "duplicate",
@@ -65,7 +74,10 @@
     "checked_in_at": "2026-01-10T12:00:00Z",
     "message": null,
     "group_size": 1,
-    "group_remaining": 0
+    "group_remaining": 0,
+    "reason": null,
+    "ticket_event_id": null,
+    "ticket_event_starts_at": null
   },
   "group_ok_duplicate": {
     "result": "duplicate",
@@ -86,6 +98,24 @@
     "checked_in_at": "2026-05-10T18:02:11Z",
     "message": "Insläppt med gruppen kl 20:02",
     "group_size": 3,
-    "group_remaining": 0
+    "group_remaining": 0,
+    "reason": null,
+    "ticket_event_id": null,
+    "ticket_event_starts_at": null
+  },
+  "wrong_event": {
+    "result": "invalid",
+    "holder_name": "Anna Andersson",
+    "event_title": "Vårshow 2026",
+    "ticket_type": null,
+    "ticket_is_free": null,
+    "order_summary": null,
+    "checked_in_at": null,
+    "message": "Biljetten gäller Vårshow 2026, 10 maj kl. 19:00",
+    "group_size": null,
+    "group_remaining": null,
+    "reason": "wrong_event",
+    "ticket_event_id": "550e8400-e29b-41d4-a716-446655440000",
+    "ticket_event_starts_at": "2026-05-10T17:00:00Z"
   }
 }

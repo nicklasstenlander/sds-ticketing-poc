@@ -16,7 +16,18 @@
 //              checked_in_at: string | null,
 //              message: string | null,
 //              group_size: number | null,
-//              group_remaining: number | null }
+//              group_remaining: number | null,
+//              reason: "wrong_event" | null,
+//              ticket_event_id: string | null,
+//              ticket_event_starts_at: string | null }
+//
+// "reason"/"ticket_event_id"/"ticket_event_starts_at" (2026-12-22) - TRE
+// NYA, ADDITIVA fält, alltid med (null när de inte används). Sätts bara
+// när biljetten gäller en annan föreställning än den som är vald i appen,
+// så att appen kan erbjuda byte utan att tolka texten i "message".
+// "result" är fortfarande "invalid" - ett fjärde värde hade fått dagens
+// app att visa ett avkodningsfel. I ticket_scans.result loggas däremot
+// 'wrong_event' för det här fallet.
 //
 // "group_size"/"group_remaining" ("Släpp in hela gruppen", 2026-12-07) -
 // TVÅ NYA, ADDITIVA fält, alltid med (null när de inte används, dvs för
@@ -72,10 +83,12 @@ import { bearerTokenFrom, timingSafeEqual } from '../_shared/adminToken.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { toIso8601Seconds } from '../_shared/time.ts'
 import {
+  buildReasonFields,
   buildTicketTypeInfo,
   computeGroupCounts,
   determineScanOutcome,
   groupAdmitMessage,
+  scanLogResult,
   type OrderItemForScan,
 } from './determineScanOutcome.ts'
 
@@ -174,6 +187,7 @@ Deno.serve(async (req: Request) => {
       message: null,
       group_size: null,
       group_remaining: null,
+      ...buildReasonFields({ reason: null, ticketEventId: null, ticketEventStartsAt: null }),
     })
   }
 
@@ -268,7 +282,7 @@ Deno.serve(async (req: Request) => {
     supabase.from('ticket_scans').insert({
       ticket_id: ticket.id,
       device,
-      result: outcome.result,
+      result: scanLogResult(outcome),
     }),
     wantsGroupInfo
       ? supabase.from('tickets').select('status').eq('order_id', ticket.order_id).eq('event_id', ticket.event_id)
@@ -307,5 +321,10 @@ Deno.serve(async (req: Request) => {
     message,
     group_size: groupSize,
     group_remaining: groupRemaining,
+    ...buildReasonFields({
+      reason: outcome.reason,
+      ticketEventId: ticket.event_id,
+      ticketEventStartsAt: event?.starts_at ?? null,
+    }),
   })
 })

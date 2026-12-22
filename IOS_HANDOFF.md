@@ -116,7 +116,10 @@ Svar:
   "checked_in_at": "2026-05-10T17:58:03Z",
   "message": null,
   "group_size": 3,
-  "group_remaining": 2
+  "group_remaining": 2,
+  "reason": null,
+  "ticket_event_id": null,
+  "ticket_event_starts_at": null
 }
 ```
 
@@ -132,6 +135,29 @@ TVÅ NYA fält, alltid med i svaret (`null` för allt utom `ok`/`duplicate`).
 (inte incheckade) EFTER den här skanningen. Gamla appversioner ignorerar
 fälten. En `duplicate` för en biljett som checkats in via `admit-group`
 får `message` = `"Insläppt med gruppen kl 14:22"` (Europe/Stockholm).**
+
+**`reason`/`ticket_event_id`/`ticket_event_starts_at` (2026-12-22) - TRE
+NYA fält, alltid med i svaret (`null` när de inte används).** De sätts bara
+när biljetten gäller en annan föreställning än den som är vald i appen:
+
+| Fält | Värde |
+|---|---|
+| `reason` | `"wrong_event"` vid fel föreställning, annars `null` |
+| `ticket_event_id` | id för biljettens egen föreställning (samma id som i `list-events`) |
+| `ticket_event_starts_at` | dess starttid, ISO 8601 i UTC utan decimaler (kan vara `null`) |
+
+- `result` är fortfarande `"invalid"` och `message` är oförändrat. Styr på
+  `reason`, tolka aldrig texten i `message`.
+- Avkoda `reason` som en valfri sträng, inte som en strikt enum, så att
+  ett framtida värde inte gör att hela svaret misslyckas.
+- Svaret är detsamma oavsett om biljetten redan är incheckad på sin egen
+  föreställning. Appen får reda på det först när den bytt föreställning
+  och skannat igen.
+- `null` för alla andra avvisningar: okänd kod, annullerad biljett,
+  avbokad order, inställd eller arkiverad föreställning.
+- I `ticket_scans.result` loggas `'wrong_event'` i stället för
+  `'invalid'` för det här fallet. **Kod som räknar alla nekade skanningar
+  måste räkna båda.** Äldre rader är inte omskrivna.
 
 ### admit-group (ny, 2026-12-07)
 
@@ -192,8 +218,9 @@ typen:**
   `docs/scan-response.example.json`, exemplet `unknown_type`, för det
   (ovanliga) fallet då alla tre verkligen är `null` samtidigt.
 
-Fyra kompletta exempelsvar (vanlig biljett, gratisbiljett, rabatterad
-vuxenbiljett som INTE är gratis, och okänd typ) finns i
+Sex kompletta exempelsvar (vanlig biljett, gratisbiljett, rabatterad
+vuxenbiljett som INTE är gratis, okänd typ, redan insläppt med gruppen
+och fel föreställning) finns i
 [`docs/scan-response.example.json`](./docs/scan-response.example.json) -
 `scripts/check-scan-ticket.ts` validerar att de har exakt rätt nycklar
 och typer.
