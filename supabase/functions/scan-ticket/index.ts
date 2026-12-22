@@ -262,8 +262,8 @@ Deno.serve(async (req: Request) => {
       | null,
   )
 
-  const outcome = determineScanOutcome({
-    ticketStatus: ticket.status as 'valid' | 'checked_in' | 'void',
+  const outcomeFor = (ticketStatus: string) => determineScanOutcome({
+    ticketStatus: ticketStatus as 'valid' | 'checked_in' | 'void',
     eventStatus: event?.status ?? null,
     ticketEventId: ticket.event_id,
     requestedEventId,
@@ -276,6 +276,7 @@ Deno.serve(async (req: Request) => {
       ? { checkinOpen: isCheckinOpen(event?.starts_at ?? null, scanner.isDemo, new Date()) }
       : {}),
   })
+  let outcome = outcomeFor(ticket.status)
 
   // Biljettyp + köpsammansättning (ordern A2) - bara för svar där
   // biljetten hittades OCH inte avvisas för inställt event/fel
@@ -316,15 +317,34 @@ Deno.serve(async (req: Request) => {
 
   if (outcome.result === 'ok') {
     const checkedInAt = new Date().toISOString()
-    const { error: updateError } = await supabase
+    // Villkoret på status avgör vem som är först när två telefoner skannar
+    // samma biljett samtidigt: databasen låter bara en av dem ändra raden.
+    const { data: updated, error: updateError } = await supabase
       .from('tickets')
       .update({ status: 'checked_in', checked_in_at: checkedInAt, checked_in_by: device })
       .eq('id', ticket.id)
+      .eq('status', 'valid')
+      .select('id')
 
     if (updateError) {
       return jsonResponse({ error: `Kunde inte checka in: ${updateError.message}` }, 500)
     }
-    checkedInAtResponse = toIso8601Seconds(checkedInAt)
+    if (updated.length > 0) {
+      checkedInAtResponse = toIso8601Seconds(checkedInAt)
+    } else {
+      // Någon hann före, eller så makulerades biljetten under tiden. Svara
+      // som om skanningen hade kommit efter den ändringen.
+      const { data: current, error: currentError } = await supabase
+        .from('tickets')
+        .select('status, checked_in_at')
+        .eq('id', ticket.id)
+        .maybeSingle()
+      if (currentError || !current || current.status === 'valid') {
+        return jsonResponse({ error: 'Kunde inte checka in. Skanna biljetten igen.' }, 500)
+      }
+      outcome = outcomeFor(current.status)
+      if (outcome.result === 'duplicate') checkedInAtResponse = toIso8601Seconds(current.checked_in_at)
+    }
   } else if (outcome.result === 'duplicate') {
     checkedInAtResponse = toIso8601Seconds(ticket.checked_in_at)
   }
