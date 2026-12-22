@@ -360,6 +360,37 @@ try {
   const wrongToken = await call('scan-ticket', { token: 'fel', body: { ticket_code: l1 } })
   ok(wrongToken.status === 401 && wrongToken.body.error === 'Ej behörig.' && wrongToken.body.code === 'UNAUTHORIZED', '6: fel token ger samma 401 plus code')
 
+  // === Samma biljett skannas samtidigt ===
+  // Fördröjningen gör att alla hinner läsa "valid" innan någon skriver.
+  const keyRace = (await connect((await create(adminA, today, today)).body.code)).body.token
+  rtt = 60
+  const race = async (fn, token, count) => {
+    const [code] = await mkOrder(evToday)
+    const res = await Promise.all(Array.from({ length: count }, () => scan(token, code, evToday, fn)))
+    const row = await ticket(code)
+    const log = await q(`select result from ticket_scans where ticket_id=$1`, [row.id])
+    return { res, row, oks: res.filter((r) => r.body.result === 'ok').length, logOks: log.filter((l) => l.result === 'ok').length, log: log.length }
+  }
+  ok((await race('old:scan-ticket', LEGACY, 2)).oks === 2, 'samtidigt: testet återskapar felet i den gamla koden (två gröna)')
+  for (const [label, token] of [['telefonnyckel', keyRace], ['delad token', LEGACY]]) {
+    for (const count of [2, 8]) {
+      const r = await race('scan-ticket', token, count)
+      const dups = r.res.filter((x) => x.body.result === 'duplicate')
+      ok(r.oks === 1 && dups.length === count - 1 && r.res.every((x) => x.status === 200), `samtidigt: ${count} telefoner med ${label} ger exakt en grön`, r.res.map((x) => x.body.result))
+      ok(r.logOks === 1 && r.log === count, `samtidigt: loggen har en ok-rad av ${count} (${label})`, r)
+      const okBody = r.res.find((x) => x.body.result === 'ok').body
+      ok(dups.every((x) => x.body.checked_in_at === okBody.checked_in_at && x.body.message === null && x.body.group_remaining === 0 && Object.keys(x.body).join() === Object.keys(okBody).join()), `samtidigt: dubbletten visar tiden för den första (${label})`, dups[0])
+    }
+  }
+  rtt = 300
+  const [voidRace] = await mkOrder(evToday)
+  const pendingScan = scan(keyRace, voidRace, evToday)
+  await sleep(700) // läsningen går vid 300 ms, skrivningen vid 900 ms
+  await q(`update tickets set status='void' where ticket_code=$1`, [voidRace])
+  const voidRes = await pendingScan
+  ok(voidRes.body.result === 'invalid' && voidRes.body.checked_in_at === null && (await ticket(voidRace)).status === 'void', 'samtidigt: en biljett som makuleras under skanningen släpps inte in', voidRes)
+  rtt = 0
+
   // === 7. Rättigheter ===
   for (const role of ['anon', 'authenticated']) {
     for (const table of ['scanner_invites', 'scanner_devices', 'scanner_connect_failures']) {
