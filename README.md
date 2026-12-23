@@ -20,7 +20,7 @@ fungerande.
 | Databasmigrationer körda, RLS bekräftat aktiverat på alla tabeller | ✅ Klart |
 | Storage-bucket `qr` bekräftat skapad och publik | ✅ Klart |
 | `.env` ifylld med riktig `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` | ✅ Klart |
-| Secrets satta (`RESEND_API_KEY`, `SCANNER_BEARER_TOKEN`) | ⬜ Återstår - se avsnitt 3 |
+| Secrets satta (`RESEND_API_KEY`) | ⬜ Återstår - se avsnitt 3 |
 | Resend konfigurerat | ⬜ Återstår - se avsnitt 4 |
 | Edge Functions deployade med korrekt `verify_jwt` (av för publika/token-baserade, PÅ för admin-*/export-sales) | ⬜ Återstår - se avsnitt 5 |
 | curl-verifiering av samtliga funktioner | ⬜ Återstår - se avsnitt 5 |
@@ -160,7 +160,6 @@ server-side (aldrig i frontendens `VITE_`-variabler):
 
 ```bash
 supabase secrets set RESEND_API_KEY=re_xxxxxxxxxxxx
-supabase secrets set SCANNER_BEARER_TOKEN=$(openssl rand -hex 32)
 ```
 
 Felövervakning (Sentry, projekt `sds-ticketing-poc` i EU) läser en publik
@@ -220,8 +219,9 @@ funktionskoden ens körs.
 
 - `create-order`/`order-status`/`public-events` skickar ingen
   `Authorization`-header alls (publika) → `verify_jwt = false`.
-- `scan-ticket`/`list-events` skickar `SCANNER_BEARER_TOKEN` - en egen
-  statisk hemlighet, inte en Supabase-JWT → `verify_jwt = false`.
+- `scan-ticket`/`admit-group`/`list-events`/`scanner-disconnect` skickar
+  telefonens egen nyckel (se `IOS_HANDOFF.md`), inte en Supabase-JWT →
+  `verify_jwt = false`.
 - `stripe-webhook`/`release-expired-orders` skickar inte heller en
   Supabase-JWT (Stripe-signatur respektive `CRON_SECRET`) →
   `verify_jwt = false`.
@@ -298,30 +298,31 @@ i det här repot fanns INTE i dokumentationen och har tagits bort - både
 `src/lib/supabaseClient.ts` och `IOS_HANDOFF.md` använder nu den bekräftade
 formen ovan.)
 
-### Verifiera `verify_jwt` med curl - INNAN token delas med iOS-utvecklaren
+### Verifiera `verify_jwt` med curl
 
-Kör detta direkt efter deploy, med `<token>` utbytt mot det riktiga värdet
-av `SCANNER_BEARER_TOKEN` (project-ref nedan är redan ifyllt -
+Kör detta direkt efter deploy, med `<nyckel>` utbytt mot en telefonnyckel
+från `scanner-connect` (se `IOS_HANDOFF.md`; stäng av den i admin efteråt)
+och `<event-id>` mot ett event i nyckelns dagar (project-ref är ifyllt -
 `oyqgxnmwojjjpoubdlfa`, dvs. `sds-ticketing-poc`):
 
 ```bash
-# 1. UTAN token -> ska ge 401 FRÅN VÅR EGEN KOD ("Ej behörig."),
+# 1. UTAN nyckel -> ska ge 401 FRÅN VÅR EGEN KOD ("Ej behörig."),
 #    INTE Supabase-gatewayens generiska JWT-felmeddelande. Om du ser ett
 #    fel om "missing authorization header" eller "invalid JWT" istället
 #    för "Ej behörig." har verify_jwt INTE stängts av korrekt - felsök
-#    det innan du går vidare, annars ser en riktig token-bugg likadan ut.
+#    det innan du går vidare, annars ser en ogiltig nyckel likadan ut.
 curl -i https://oyqgxnmwojjjpoubdlfa.supabase.co/functions/v1/list-events
 
-# 2. MED rätt token -> ska ge 200 och en events-lista (kan vara tom []).
+# 2. MED rätt nyckel -> ska ge 200 och en events-lista (kan vara tom []).
 curl -i https://oyqgxnmwojjjpoubdlfa.supabase.co/functions/v1/list-events \
-  -H "Authorization: Bearer <token>"
+  -H "Authorization: Bearer <nyckel>"
 
 # 3. scan-ticket med en påhittad kod -> ska ge 200 med "result":"invalid",
 #    INTE 401.
 curl -i -X POST https://oyqgxnmwojjjpoubdlfa.supabase.co/functions/v1/scan-ticket \
-  -H "Authorization: Bearer <token>" \
+  -H "Authorization: Bearer <nyckel>" \
   -H "Content-Type: application/json" \
-  -d '{"ticket_code":"TESTKOD123","device":"curl-test"}'
+  -d '{"ticket_code":"TESTKOD123","device":"curl-test","event_id":"<event-id>"}'
 
 # 4. create-order (publik, ingen token alls) -> ska INTE ge 401 på grund
 #    av saknad Authorization-header. Ett annat fel (t.ex. "Event saknas.")
@@ -334,7 +335,7 @@ curl -i -X POST https://oyqgxnmwojjjpoubdlfa.supabase.co/functions/v1/create-ord
 
 Gör detta för samtliga sju funktioner innan du markerar dem som klara i
 `IOS_HANDOFF.md` - annars felsöker iOS-utvecklaren en 401 som inte har
-något med token-VÄRDET att göra.
+något med själva nyckeln att göra.
 
 ## 6. Konfigurera och kör frontend lokalt
 
@@ -363,7 +364,7 @@ npm run build
    publika värden som redan finns i din lokala `.env`. Detta är den
    publika anon/publishable-nyckeln, inte service role-nyckeln - samma
    nyckel som redan är avsedd att synas i klientkoden. Inga av
-   hemligheterna (`SCANNER_BEARER_TOKEN`, `RESEND_API_KEY`,
+   hemligheterna (`RESEND_API_KEY`,
    `RESEND_FROM`, service role-nyckeln) ska någonsin läggas som
    GitHub-secret här - de rör bara Edge Functions och är redan satta som
    Supabase secrets (avsnitt 3).
@@ -423,7 +424,7 @@ med händelserna `checkout.session.completed` och `checkout.session.expired`.
    supabase secrets set FRONTEND_BASE_URL=https://biljetter.sollentunadansochscenskola.se --project-ref oyqgxnmwojjjpoubdlfa
    ```
 
-3. **Sätt `CRON_SECRET`** - en egen hemlighet (som `SCANNER_BEARER_TOKEN`)
+3. **Sätt `CRON_SECRET`** - en egen hemlighet
    som skyddar `release-expired-orders` mot att anropas av någon annan än
    det schemalagda jobbet:
    ```bash
@@ -872,8 +873,8 @@ via `organizer_members` precis som innan.
   denna PoC. `scan-ticket` behandlar en `void`-biljett som `invalid` om den
   någon gång skulle förekomma.
 
-- **Konstanttidsjämförelse av hemligheter:** `SCANNER_BEARER_TOKEN` (i
-  `scan-ticket`/`list-events`) jämförs med `timingSafeEqual` i
+- **Konstanttidsjämförelse av hemligheter:** `CRON_SECRET` (i
+  `release-expired-orders`) jämförs med `timingSafeEqual` i
   `supabase/functions/_shared/adminToken.ts` istället för `===`, för att
   inte läcka information om var första avvikande tecken finns via
   svarstiden. Admin-inloggning använder numera Supabase Auth (se ovan)

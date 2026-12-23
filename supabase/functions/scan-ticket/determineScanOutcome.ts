@@ -15,14 +15,11 @@
 // "Arkiv för ordrar och event" 2026-10-12, DEL 2 punkt 5 - FÖRST, före
 // allt annat, samma result/status som "inställt event" (invalid) och
 // inga nya svarsfält): 1) arkiverad order eller arkiverat event, 2)
-// inställt event, 3) fel föreställning (bara om requestedEventId
-// skickats OCH skiljer sig från biljettens eget event - en gammal
-// appversion som aldrig skickar fältet ger requestedEventId=null och
-// hoppar alltså över detta steg helt, exakt dagens beteende), 4)
-// biljettens egen status - där "fel dag" (not_today, bara för en telefon
-// med egen nyckel, 2026-12-22) går före ok/duplicate men efter avbokad och
-// makulerad, för en sådan biljett gäller inte heller på rätt dag. Steg 3 körs INNAN steg 4 med flit - en redan
-// incheckad biljett som skannas mot FEL event ska svara "fel
+// inställt event, 3) fel föreställning (requestedEventId skiljer sig från
+// biljettens eget event), 4) biljettens egen status - där "fel dag"
+// (not_today, 2026-12-22) går före ok/duplicate men efter avbokad och
+// makulerad, för en sådan biljett gäller inte heller på rätt dag.
+// Steg 3 körs INNAN steg 4 med flit - en redan incheckad biljett som skannas mot FEL event ska svara "fel
 // föreställning", aldrig "duplicate" (det skulle avslöja att biljetten
 // redan är använd, se ordertextens A1).
 import { formatStockholmDateTimeSv } from '../_shared/salesState.ts'
@@ -32,8 +29,7 @@ import { toIso8601Seconds } from '../_shared/time.ts'
 export type ScanResultValue = 'ok' | 'duplicate' | 'invalid'
 
 /** Maskinläsbar orsak till en avvisning (2026-12-22): fel föreställning
- * (appen kan erbjuda byte) och fel dag (bara för en telefon med egen
- * nyckel, aldrig för den delade token). Övriga avvisningar ger null. */
+ * (appen kan erbjuda byte) och fel dag. Övriga avvisningar ger null. */
 export type ScanReason = 'wrong_event' | 'not_today'
 
 export interface ScanOutcome {
@@ -55,9 +51,8 @@ export function determineScanOutcome(params: {
   eventStatus: string | null
   /** Eventet biljetten faktiskt tillhör. */
   ticketEventId: string
-  /** Eventet skanningen begärs för - null om fältet inte skickades alls
-   * (gammal appversion, exakt dagens beteende). */
-  requestedEventId: string | null
+  /** Eventet som är valt i appen. */
+  requestedEventId: string
   ticketEventTitle: string | null
   ticketEventStartsAt: string | null
   /** orders.archived_at / events.archived_at (ordern 2026-10-12) - satt
@@ -73,9 +68,8 @@ export function determineScanOutcome(params: {
    * en biljett av någon anledning ändå skulle missa void-sättningen. */
   orderStatus: string | null
   /** false = föreställningen är inte i dag, se isCheckinOpen i
-   * _shared/scannerRules.ts. Utelämnas för den delade token, som inte har
-   * någon dagregel. */
-  checkinOpen?: boolean
+   * _shared/scannerRules.ts. */
+  checkinOpen: boolean
   now?: Date
 }): ScanOutcome {
   if (params.orderArchivedAt || params.eventArchivedAt) {
@@ -86,7 +80,7 @@ export function determineScanOutcome(params: {
     return { result: 'invalid', message: 'Föreställningen är inställd', showTicketType: false, reason: null }
   }
 
-  if (params.requestedEventId && params.requestedEventId !== params.ticketEventId) {
+  if (params.requestedEventId !== params.ticketEventId) {
     const title = params.ticketEventTitle ?? 'en annan föreställning'
     const when = params.ticketEventStartsAt ? formatStockholmDateTimeSv(params.ticketEventStartsAt) : null
     return {
@@ -101,7 +95,7 @@ export function determineScanOutcome(params: {
     return { result: 'invalid', message: 'Ordern är avbokad', showTicketType: false, reason: null }
   }
 
-  if (params.checkinOpen === false && params.ticketStatus !== 'void') {
+  if (!params.checkinOpen && params.ticketStatus !== 'void') {
     return {
       result: 'invalid',
       message: params.ticketEventStartsAt

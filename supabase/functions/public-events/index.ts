@@ -3,7 +3,7 @@
 // Tokenfri, publik endpoint avsedd att anropas direkt från en Squarespace
 // Code Block (klientsidig JS på en publik webbsida) - INGEN Authorization-
 // header krävs eller kontrolleras här, till skillnad från list-events
-// (som kräver SCANNER_BEARER_TOKEN, rätt för iOS-appen men fel att lägga i
+// (som kräver en telefonnyckel, rätt för iOS-appen men fel att lägga i
 // klartext i sidkod som vem som helst kan läsa).
 //
 // Läcker ingen ny data: events/ticket_types SELECT-policyerna tillåter

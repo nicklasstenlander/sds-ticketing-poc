@@ -16,8 +16,7 @@
 #     _shared/createOrganizer.ts och admin-approve-application för var
 #     det faktiska organizer-skapandet sker (platform-admin-skyddat).
 #   - scan-ticket / admit-group / list-events / scanner-disconnect:
-#     telefonens egen nyckel (scanner_devices), och under övergången den
-#     delade SCANNER_BEARER_TOKEN (iOS-appen, se _shared/scannerAuth.ts).
+#     telefonens egen nyckel (scanner_devices, se _shared/scannerAuth.ts).
 #   - scanner-connect: publik, arrangörens engångsvisade kod är behörigheten.
 #   - stripe-webhook: Stripe skickar en stripe-signature-header, ingen
 #     Supabase-JWT och inget Authorization-Bearer alls (Stripe stöder inte

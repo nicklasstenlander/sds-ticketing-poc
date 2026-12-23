@@ -1,21 +1,24 @@
 #!/usr/bin/env node
 // Skanneranslutning (Rideau 2.0, fas 1): kör de riktiga edge-funktionerna i
 // Deno mot en riktig Postgres + PostgREST, med alla migrationer i repot.
-// Rör aldrig produktionen. Täcker ordern 1.5 punkt 1-7 och jämför dessutom
-// den gamla delade token svar för svar mot en tidigare version av koden.
+// Rör aldrig produktionen. Täcker ordern 1.5 punkt 1-7, visar att den gamla
+// delade token är stängd (fas 3) och jämför telefonnyckelns svar ett för ett
+// mot koden före fas 3.
 //
 // Kräver: Postgres 16 lokalt (initdb/pg_ctl), Docker, Deno, git och `pg`:
 //   npm i --no-save pg@8 deno@2 && node scripts/check-scanner-access-e2e.mjs
 // PGBIN pekar ut Postgres (standard /usr/lib/postgresql/16/bin), BASELINE
-// jämförelseversionen (standard fa887e6, main före fas 1), RTT_MS lägger på
+// jämförelseversionen (standard e35a28d, main före fas 3), RTT_MS lägger på
 // en fördröjning per databasanrop i tidmätningen (standard 60).
 import { randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { repo, sleep, startHarness } from './edge-harness.mjs'
 
-const BASELINE = process.env.BASELINE ?? 'fa887e6'
+const BASELINE = process.env.BASELINE ?? 'e35a28d'
 const RTT_MS = Number(process.env.RTT_MS ?? 60)
+// Den gamla delade token. Den är satt i miljön, för att visa att koden inte
+// längre läser den.
 const LEGACY = randomBytes(16).toString('hex')
 
 let failures = 0
@@ -136,7 +139,7 @@ try {
   await q(`update orders set archived_at=now() where id=(select order_id from tickets where ticket_code=$1)`, [later])
   ok((await scan(keyA, later, evToday)).body.holder_name === null, '2: namnet döljs även när ordern är arkiverad')
   ok((await scan(keyA, later, evLater)).status === 403, '2: utanför intervallet ger 403')
-  ok((await scan(keyA, g1)).status === 403, '2: utan event_id ger 403')
+  ok((await scan(keyA, g1)).status === 400 && (await scan(keyA, g1)).body.error === 'event_id krävs.', '2: utan event_id ger 400')
   ok((await scan(keyA, g1, 'inte-uuid')).status === 400, '2: trasigt event_id ger 400')
   // (Kl. 02:00 och 05:00 natten efter: check-scanner-access.test.mjs, med styrd klocka.)
   await q(`update scanner_devices set date_from='2020-01-01', date_to='2020-01-02' where id=$1`, [conA.body.device_id])
@@ -163,7 +166,6 @@ try {
   const listed = await call('admin-scanner-access', { token: adminA })
   ok(listed.body.devices[0].status === 'revoked' && !JSON.stringify(listed.body).includes('hash'), '3: admin ser telefonen som avstängd, utan hashar', listed.body)
   ok((await call('scanner-disconnect', { token: keyB, body: {} })).body.disconnected === true && (await call('list-events', { token: keyB })).body.code === 'KEY_REVOKED', '3: scanner-disconnect stänger av den egna nyckeln')
-  ok((await call('scanner-disconnect', { token: LEGACY, body: {} })).status === 401, '3: delad token kan inte kopplas från')
   const invAll = await create(adminB, today, null)
   const keyAll = (await connect(invAll.body.code)).body.token
   await call('admin-scanner-access', { token: adminB, body: { action: 'revoke_all' } })
@@ -203,34 +205,44 @@ try {
   const old = await connect(inv5.code), never = await connect('YYYYYYYY')
   ok(old.status === 404 && JSON.stringify(old) === JSON.stringify(never), '5: för gammal kod ger samma svar som okänd')
 
-  // === 6. Delad token: svar för svar mot den gamla koden ===
+  // === 6. Delad token stängd, telefonnyckeln oförändrad ===
   await q(`update tickets set status='valid', checked_in_at=null, checked_in_by=null`)
   await q(`delete from ticket_scans`)
   const [l1, l2] = await mkOrder(evToday, 2)
   const [voided] = await mkOrder(evToday)
   await q(`update tickets set status='void' where ticket_code=$1`, [voided])
+  ok((await call('old:list-events', { token: LEGACY })).status === 200 && (await call('old:scan-ticket', { token: LEGACY, body: { ticket_code: 'FINNSINTE' } })).status === 200, '6: före fas 3 släpps den delade token in (testet använder rätt token)')
+  await q(`delete from ticket_scans`)
+  for (const [name, body] of [['list-events'], ['scan-ticket', { ticket_code: l1, event_id: evToday }], ['admit-group', { ticket_code: l1, event_id: evToday }], ['scanner-disconnect', {}]]) {
+    const closed = await call(name, { token: LEGACY, body })
+    ok(closed.status === 401 && closed.body.code === 'UNAUTHORIZED' && JSON.stringify(closed) === JSON.stringify(await call(name, { token: 'fel', body })), `6: delad token ger samma 401 som en okänd (${name})`, closed)
+  }
+  ok((await ticket(l1)).status === 'valid' && (await q(`select count(*)::int c from ticket_scans`))[0].c === 0, '6: den delade token checkar inte in och loggar inget')
+  const keyS = (await connect((await create(adminA, today, tomorrow)).body.code)).body.token
   const steps = [
     ['list-events', {}], ['scan-ticket', { body: { ticket_code: l1, device: 'E1', event_id: evToday } }],
-    ['scan-ticket', { body: { ticket_code: l1, device: 'E1' } }], ['scan-ticket', { body: { ticket_code: tm1, device: 'E1', event_id: evToday } }],
-    ['scan-ticket', { body: { ticket_code: tm1, device: 'E1', event_id: evTomorrow } }], ['scan-ticket', { body: { ticket_code: codeB } }],
-    ['scan-ticket', { body: { ticket_code: 'FINNSINTE' } }], ['scan-ticket', { body: { ticket_code: voided } }],
+    ['scan-ticket', { body: { ticket_code: l1, device: 'E1', event_id: evToday } }], ['scan-ticket', { body: { ticket_code: tm1, device: 'E1', event_id: evToday } }],
+    ['scan-ticket', { body: { ticket_code: tm1, device: 'E1', event_id: evTomorrow } }], ['scan-ticket', { body: { ticket_code: codeB, event_id: evToday } }],
+    ['scan-ticket', { body: { ticket_code: codeB, event_id: evB } }], ['scan-ticket', { body: { ticket_code: later, event_id: evToday } }],
+    ['scan-ticket', { body: { ticket_code: 'FINNSINTE', event_id: evToday } }], ['scan-ticket', { body: { ticket_code: voided, event_id: evToday } }],
     ['scan-ticket', { body: {} }], ['scan-ticket', { body: 'inte json' }], ['scan-ticket', { body: { ticket_code: l1, event_id: 'x' } }],
     ['scan-ticket', { method: 'GET' }], ['admit-group', { body: { ticket_code: l1, event_id: evToday, device: 'E1' } }],
     ['admit-group', { body: { ticket_code: l1, event_id: evTomorrow } }], ['admit-group', { body: { ticket_code: voided, event_id: evToday } }],
-    ['admit-group', { body: { ticket_code: l1 } }], ['scan-ticket', { body: { ticket_code: l2, event_id: evToday } }], ['list-events', {}],
+    ['admit-group', { body: { ticket_code: codeB, event_id: evB } }], ['admit-group', { body: { ticket_code: l1 } }],
+    ['scan-ticket', { body: { ticket_code: l2, event_id: evToday } }], ['list-events', {}],
   ]
   // Klockslag för själva körningen skiljer sig alltid; allt annat ska vara lika.
   const blurTime = (v) => JSON.stringify(v).replace(/"checked_in_at":"[^"]+"/g, '"checked_in_at":"T"').replace(/gruppen kl \d\d:\d\d/g, 'gruppen kl T')
-  async function legacyRun(prefix) {
+  async function run(prefix) {
     await q(`update tickets set status='valid', checked_in_at=null, checked_in_by=null where status='checked_in'`)
     await q(`delete from ticket_scans`)
     const out = []
-    for (const [name, opts] of steps) out.push(blurTime(await call(prefix + name, { token: LEGACY, ...opts })))
+    for (const [name, opts] of steps) out.push(blurTime(await call(prefix + name, { token: keyS, ...opts })))
     out.push(JSON.stringify(await q(`select t.ticket_code, s.device, s.result, s.scanner_device_id from ticket_scans s left join tickets t on t.id=s.ticket_id order by 1 nulls first, 3, 2`)))
     return out
   }
-  const before = await legacyRun('old:'), after = await legacyRun('')
-  before.forEach((b, i) => ok(b === after[i], `6: delad token oförändrad: ${steps[i] ? `${steps[i][0]} #${i + 1}` : 'loggrader'}`, { before: b, after: after[i] }))
+  const before = await run('old:'), after = await run('')
+  before.forEach((b, i) => ok(b === after[i], `6: telefonnyckeln oförändrad: ${steps[i] ? `${steps[i][0]} #${i + 1}` : 'loggrader'}`, { before: b, after: after[i] }))
   const wrongToken = await call('scan-ticket', { token: 'fel', body: { ticket_code: l1 } })
   ok(wrongToken.status === 401 && wrongToken.body.error === 'Ej behörig.' && wrongToken.body.code === 'UNAUTHORIZED', '6: fel token ger samma 401 plus code')
 
@@ -245,8 +257,7 @@ try {
     const log = await q(`select result from ticket_scans where ticket_id=$1`, [row.id])
     return { res, row, oks: res.filter((r) => r.body.result === 'ok').length, logOks: log.filter((l) => l.result === 'ok').length, log: log.length }
   }
-  ok((await race('old:scan-ticket', LEGACY, 2)).oks === 2, 'samtidigt: testet återskapar felet i den gamla koden (två gröna)')
-  for (const [label, token] of [['telefonnyckel', keyRace], ['delad token', LEGACY]]) {
+  for (const [label, token] of [['telefonnyckel', keyRace]]) {
     for (const count of [2, 8]) {
       const r = await race('scan-ticket', token, count)
       const dups = r.res.filter((x) => x.body.result === 'duplicate')
@@ -277,7 +288,6 @@ try {
   }
   const logs = h.logs()
   ok(![keyA, keyB, LEGACY, inviteA.body.code, inviteA.body.code.replace('-', ''), '203.0.113'].some((s) => logs.includes(s)), 'loggarna innehåller inga koder, nycklar eller IP-adresser')
-  ok(logs.includes('legacy token användes'), 'användning av delad token syns i loggen')
 
   // === Tidmätning: 20 skanningar före och efter ===
   h.rtt = RTT_MS
@@ -295,8 +305,8 @@ try {
     }
     return Math.round(median(times.slice(2))) // de två första värmer upp
   }
-  const mOld = await measure('old:scan-ticket', LEGACY), mLegacy = await measure('scan-ticket', LEGACY), mDevice = await measure('scan-ticket', keyT)
-  console.log(`\nTid per skanning, median av 20 (${RTT_MS} ms per databasanrop): före ${mOld} ms, efter med delad token ${mLegacy} ms, efter med telefonnyckel ${mDevice} ms`)
+  const mOld = await measure('old:scan-ticket', keyT), mDevice = await measure('scan-ticket', keyT)
+  console.log(`\nTid per skanning, median av 20 (${RTT_MS} ms per databasanrop): före ${mOld} ms, efter ${mDevice} ms`)
   ok(mDevice - mOld <= 100, 'medianen ökar med högst 100 ms')
 
   // === Rollback går att köra ===

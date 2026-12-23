@@ -9,7 +9,6 @@ värden ska finnas i 1Password.
 
 | Secret | Används av | Vad den gör |
 |---|---|---|
-| `SCANNER_BEARER_TOKEN` | `scan-ticket`, `list-events`, `admit-group` (via `_shared/scannerAuth.ts`) | Delad token för appversion 1.4. Ersätts av en nyckel per telefon och tas bort i fas 3 av Rideau 2.0. Används den syns `scanner-auth: legacy token användes` i funktionsloggen. |
 | `STRIPE_SECRET_KEY` | `_shared/stripe.ts`, `create-order`, `admin-connect-stripe`, m.fl. | Stripe API-nyckel för plattformskontot. **Pekar idag på Moon Movements ABs Stripe-konto — måste bytas till Childproof AB innan Live mode.** |
 | `STRIPE_WEBHOOK_SECRET` | `stripe-webhook` | Signeringshemlighet för webhook-destinationen "Biljett-checkout" (Ditt konto, `checkout.session.*`). |
 | `STRIPE_CONNECT_WEBHOOK_SECRET` | `stripe-webhook` | Signeringshemlighet för den andra webhook-destinationen "Stripe Connect-onboarding" (Anslutna konton, `account.updated`). `stripe-webhook` provar `STRIPE_WEBHOOK_SECRET` först och faller tillbaka hit. |
@@ -30,6 +29,11 @@ SDK:t sätter `user.ip_address` till `null`. Sentry kan ändå spara IP och `use
 | `SIE_ACCOUNT_REVENUE`, `SIE_ACCOUNT_VAT` | — | ⚠️ **Matchar inte vad koden läser.** `platform-export-revenue/index.ts` läser `PLATFORM_SIE_ACCOUNT_REVENUE`/`_VAT`/`_CLEARING` (med `PLATFORM_`-prefix) — `SIE_ACCOUNT_REVENUE`/`_VAT` utan prefix läses alltså aldrig av den, funktionen faller tillbaka på sina hårdkodade default-konton (3041/2611/1580). Antingen döp om secreten eller rätta koden innan plattformens egen bokföringsexport litas på. |
 | `ADMIN_PIN` | — (avvecklad) | Äldre delad PIN-kod för admin-inloggning (se `_shared/adminToken.ts`). Läses inte längre av någon funktion — ersatt av riktig Supabase Auth per arrangör. Säker att ta bort. |
 | `ADMIN_SESSION_SECRET` | — (avvecklad) | Hörde ihop med samma äldre PIN-flöde som ovan. Läses inte längre. Säker att ta bort. |
+
+**Borttagen:** `SCANNER_BEARER_TOKEN`, den delade token för appversion 1.4
+(fas 3 av Rideau 2.0, 2026-12-23). Ingen funktion läser den. Varje telefon har
+en egen nyckel i tabellen `scanner_devices`, se `_shared/scannerAuth.ts`. Sätt
+den inte igen.
 
 **Satt men inte verifierad i det här repot:** `SUPPORT_REPLY_TO_EMAIL`
 (valfri — `admin-reject-application` faller tillbaka på `RESEND_FROM` om
