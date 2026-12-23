@@ -3,18 +3,17 @@
 // Anropas av den framtida iOS-scanner-appen när en QR-kod skannas.
 // Servern är den enda källan till sanning - klienten (iOS-appen) ska ALDRIG
 // avgöra själv om en biljett är giltig, den bara visar det resultat denna
-// funktion returnerar. Autentiseras med telefonens egen nyckel, eller under
-// övergången den delade SCANNER_BEARER_TOKEN - se _shared/scannerAuth.ts.
+// funktion returnerar. Autentiseras med telefonens egen nyckel, se
+// _shared/scannerAuth.ts.
 //
-// Med telefonens egen nyckel (2026-12-22) gäller dessutom:
-//   - event_id är obligatoriskt och måste höra till arrangören och nyckelns
-//     datum, annars 403 EVENT_NOT_ALLOWED
+//   - event_id är obligatoriskt (400 utan, fas 3) och måste höra till
+//     arrangören och nyckelns datum, annars 403 EVENT_NOT_ALLOWED
 //   - en biljett från en annan arrangör ger exakt samma svar som en okänd kod
 //   - fel dag ger result "invalid" med reason "not_today", utan incheckning
 // Nyckeln kontrolleras PARALLELLT med uppslagen, så att kön i dörren inte
 // blir långsammare. Inget lämnas ut och inget skrivs innan den är godkänd.
 //
-// Request:  { ticket_code: string, device?: string, event_id?: string }
+// Request:  { ticket_code: string, device?: string, event_id: string }
 // Response: { result: "ok" | "duplicate" | "invalid",
 //              holder_name: string | null,
 //              event_title: string | null,
@@ -60,10 +59,9 @@
 // repot) - flaggat i rapporten till Nicklas, inte antaget.
 //
 // "event_id" (ordern "Skannern ska veta vilken föreställning den
-// släpper in till" 2026-10-06, A1) - VALFRITT fält, bakåtkompatibelt:
-// saknas det (gamla appversioner) är beteendet EXAKT som innan denna
-// order. Skickas det och skiljer sig från biljettens eget event, avvisas
-// biljetten ("invalid") med en förklarande "message" - UTAN att checka
+// släpper in till" 2026-10-06, A1) - obligatoriskt sedan 2026-12-23.
+// Skiljer det sig från biljettens eget event avvisas biljetten
+// ("invalid") med en förklarande "message" - UTAN att checka
 // in den eller avslöja om den redan är incheckad (se
 // determineScanOutcome.ts för den fullständiga kontrollordningen).
 //
@@ -89,7 +87,7 @@ import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { toIso8601Seconds } from '../_shared/time.ts'
-import { eventNotAllowedResponse, resolveScanner, scannerCredentialKind } from '../_shared/scannerAuth.ts'
+import { eventNotAllowedResponse, resolveScanner, scannerKeyFrom } from '../_shared/scannerAuth.ts'
 import { isCheckinOpen, isEventInRange } from '../_shared/scannerRules.ts'
 import {
   buildReasonFields,
@@ -123,7 +121,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 async function readInput(
   req: Request,
-): Promise<Response | { ticketCode: string; device: string; requestedEventId: string | null }> {
+): Promise<Response | { ticketCode: string; device: string; requestedEventId: string }> {
   let body: ScanBody
   try {
     body = await req.json()
@@ -133,20 +131,20 @@ async function readInput(
 
   const ticketCode = (body.ticket_code ?? '').trim().toUpperCase()
   const device = (body.device ?? 'okänd enhet').trim()
-  const requestedEventIdRaw = body.event_id?.trim()
+  const requestedEventId = (body.event_id ?? '').trim()
 
   if (!ticketCode) {
     return jsonResponse({ error: 'ticket_code krävs.' }, 400)
   }
 
-  // event_id är valfritt för den delade token (bakåtkompatibelt, se
-  // filkommentaren), men om det skickas måste det se ut som ett UUID -
-  // annars ett tydligt 400 istället för att tyst behandlas som "inget
-  // event_id skickat".
-  if (requestedEventIdRaw && !UUID_PATTERN.test(requestedEventIdRaw)) {
+  // En skanning gäller alltid ett valt event.
+  if (!requestedEventId) {
+    return jsonResponse({ error: 'event_id krävs.' }, 400)
+  }
+  if (!UUID_PATTERN.test(requestedEventId)) {
     return jsonResponse({ error: 'event_id måste vara ett giltigt UUID.' }, 400)
   }
-  return { ticketCode, device, requestedEventId: requestedEventIdRaw || null }
+  return { ticketCode, device, requestedEventId }
 }
 
 await instrumentEdgeFunctions()
@@ -162,9 +160,8 @@ Deno.serve(async (req: Request) => {
   // Okänd nyckel nekas direkt, utan databasanrop. En telefons nyckel slås
   // upp i databasen: starta det nu och invänta svaret först när uppslagen
   // nedan också är igång.
-  const credentialKind = scannerCredentialKind(req)
   const scannerPromise = resolveScanner(req)
-  if (credentialKind !== 'device') {
+  if (!scannerKeyFrom(req)) {
     const auth = await scannerPromise
     if (!auth.ok) return auth.response
   }
@@ -179,7 +176,7 @@ Deno.serve(async (req: Request) => {
 
   const supabase = createAdminClient()
 
-  const [auth, { data: ticketRow, error: ticketError }, requestedEventRes] = await Promise.all([
+  const [auth, { data: ticketRow, error: ticketError }, { data: requestedEvent, error: requestedEventError }] = await Promise.all([
     scannerPromise,
     supabase
       .from('tickets')
@@ -188,28 +185,21 @@ Deno.serve(async (req: Request) => {
       )
       .eq('ticket_code', ticketCode)
       .maybeSingle(),
-    credentialKind === 'device' && requestedEventId
-      ? supabase.from('events').select('organizer_id, starts_at').eq('id', requestedEventId).maybeSingle()
-      : Promise.resolve(null),
+    supabase.from('events').select('organizer_id, starts_at').eq('id', requestedEventId).maybeSingle(),
   ])
   if (!auth.ok) return auth.response
   const scanner = auth.scanner
 
-  if (scanner.kind === 'device') {
-    if (requestedEventRes?.error) {
-      return jsonResponse({ error: `Databasfel: ${requestedEventRes.error.message}` }, 500)
-    }
-    const requestedEvent = requestedEventRes?.data
-    if (
-      !requestedEvent ||
-      requestedEvent.organizer_id !== scanner.organizerId ||
-      !isEventInRange(requestedEvent.starts_at, scanner.dateFrom, scanner.dateTo)
-    ) {
-      return eventNotAllowedResponse()
-    }
+  if (requestedEventError) {
+    return jsonResponse({ error: `Databasfel: ${requestedEventError.message}` }, 500)
   }
-  // Med på varje loggrad, men bara för en telefon med egen nyckel.
-  const scanDevice = scanner.kind === 'device' ? { scanner_device_id: scanner.deviceId } : {}
+  if (
+    !requestedEvent ||
+    requestedEvent.organizer_id !== scanner.organizerId ||
+    !isEventInRange(requestedEvent.starts_at, scanner.dateFrom, scanner.dateTo)
+  ) {
+    return eventNotAllowedResponse()
+  }
 
   if (ticketError) {
     return jsonResponse({ error: `Databasfel: ${ticketError.message}` }, 500)
@@ -220,7 +210,7 @@ Deno.serve(async (req: Request) => {
   const ticketOrganizerId = single<{ organizer_id?: string }>(
     ticketRow?.events as unknown as { organizer_id?: string } | { organizer_id?: string }[] | null,
   )?.organizer_id
-  const ticket = scanner.kind === 'device' && ticketOrganizerId !== scanner.organizerId ? null : ticketRow
+  const ticket = ticketOrganizerId !== scanner.organizerId ? null : ticketRow
 
   // Okänd kod -> logga som "invalid" (utan ticket_id) och avvisa.
   if (!ticket) {
@@ -228,7 +218,7 @@ Deno.serve(async (req: Request) => {
       ticket_id: null,
       device,
       result: 'invalid',
-      ...scanDevice,
+      scanner_device_id: scanner.deviceId,
     })
     return jsonResponse({
       result: 'invalid',
@@ -272,9 +262,7 @@ Deno.serve(async (req: Request) => {
     orderArchivedAt: order?.archived_at ?? null,
     eventArchivedAt: event?.archived_at ?? null,
     orderStatus: order?.status ?? null,
-    ...(scanner.kind === 'device'
-      ? { checkinOpen: isCheckinOpen(event?.starts_at ?? null, scanner.isDemo, new Date()) }
-      : {}),
+    checkinOpen: isCheckinOpen(event?.starts_at ?? null, scanner.isDemo, new Date()),
   })
   let outcome = outcomeFor(ticket.status)
 
@@ -360,7 +348,7 @@ Deno.serve(async (req: Request) => {
       ticket_id: ticket.id,
       device,
       result: scanLogResult(outcome),
-      ...scanDevice,
+      scanner_device_id: scanner.deviceId,
     }),
     wantsGroupInfo
       ? supabase.from('tickets').select('status').eq('order_id', ticket.order_id).eq('event_id', ticket.event_id)
@@ -391,8 +379,7 @@ Deno.serve(async (req: Request) => {
   // Namnet lämnas inte ut när biljettens föreställning ligger utanför
   // telefonens dagar. Titel och tid är kvar, så att personalen kan hjälpa
   // någon som kommit på fel dag.
-  const showHolderName =
-    scanner.kind !== 'device' || isEventInRange(event?.starts_at ?? null, scanner.dateFrom, scanner.dateTo)
+  const showHolderName = isEventInRange(event?.starts_at ?? null, scanner.dateFrom, scanner.dateTo)
 
   return jsonResponse({
     result: outcome.result,

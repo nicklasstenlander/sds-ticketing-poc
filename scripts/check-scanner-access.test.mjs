@@ -73,7 +73,8 @@ eq(pick(determineScanOutcome({ ...base, ticketStatus: 'checked_in' })), ['invali
 eq(pick(determineScanOutcome({ ...base, ticketStatus: 'void' })), ['invalid', null], 'Makulerad biljett sägs inte gälla en annan dag')
 eq(pick(determineScanOutcome({ ...base, orderStatus: 'cancelled' })), ['invalid', null], 'Avbokad order går före fel dag')
 eq(pick(determineScanOutcome({ ...base, requestedEventId: 'e2' })), ['invalid', 'wrong_event'], 'Fel föreställning går före fel dag')
-eq(pick(determineScanOutcome({ ...base, checkinOpen: undefined })), ['ok', null], 'Delad token: ingen dagregel')
+eq(pick(determineScanOutcome({ ...base, checkinOpen: true })), ['ok', null], 'Giltig biljett, rätt dag')
+eq(pick(determineScanOutcome({ ...base, checkinOpen: undefined })), ['invalid', 'not_today'], 'Saknad dagkontroll släpper inte in')
 eq(buildReasonFields({ reason: 'not_today', ticketEventId: 'e1', ticketEventStartsAt: matinee }), { reason: 'not_today', ticket_event_id: null, ticket_event_starts_at: null }, 'not_today lämnar inte ut ticket_event_id')
 eq(scanLogResult(determineScanOutcome(base)), 'not_today', "Loggas som 'not_today'")
 

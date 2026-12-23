@@ -1,15 +1,15 @@
-# Miljövariabler och bearer-token för iOS-appen
+# Skanner-API:et för iOS-appen
 
 Detta dokument är avsett att skickas vidare till den som bygger den native
-iOS-scanner-appen. Appen pratar ENDAST med de två publika Edge Functions som
+iOS-scanner-appen. Appen pratar ENDAST med de Edge Functions som
 listas nedan - den har ingen egen Supabase-inloggning och rör aldrig
 databasen direkt.
 
-## Skanneranslutning med egen nyckel (ny, 2026-12-22, Rideau 2.0 fas 1)
+## Skanneranslutning med egen nyckel (2026-12-22, Rideau 2.0)
 
-Från appversion 1.5 har varje telefon en egen nyckel i stället för den
-delade `SCANNER_BEARER_TOKEN`. Den delade token fungerar som förut tills
-alla telefoner är uppdaterade (fas 3) och ska **inte** följa med i 1.5.
+Från appversion 1.5 har varje telefon en egen nyckel. Den är det enda sättet
+att nå skannerfunktionerna. Den delade token som fanns i appversion 1.4 och
+äldre är borttagen (fas 3, 2026-12-23) och ger `401 UNAUTHORIZED`.
 Exempelsvar för varje fall nedan finns i
 [`docs/scanner-access.example.json`](./docs/scanner-access.example.json).
 
@@ -50,9 +50,8 @@ Skicka `Authorization: Bearer <token>` till `list-events`, `scan-ticket` och
 
 - **`list-events`** ger bara arrangörens föreställningar inom nyckelns dagar.
   Nytt per event: `checkin_open` (bool). Nytt överst:
-  `access: { organizer_name, date_from, date_to }`. Fälten finns bara med
-  telefonens egen nyckel.
-- **`scan-ticket`** kräver `event_id`; utan det blir svaret 403. Fel dag ger
+  `access: { organizer_name, date_from, date_to }`.
+- **`scan-ticket`** kräver `event_id`; utan det blir svaret 400. Fel dag ger
   `result: "invalid"`, `reason: "not_today"` och en färdig text i `message`.
   Biljetten checkas inte in. En biljett från en annan arrangör ser ut
   precis som en okänd kod.
@@ -87,13 +86,11 @@ så är bas-URL:en `https://abcd1234.supabase.co/functions/v1`).
 **Konkret för detta projekt:** project-ref är `oyqgxnmwojjjpoubdlfa`, så
 bas-URL:en är `https://oyqgxnmwojjjpoubdlfa.supabase.co/functions/v1`.
 
-**OBS - `verify_jwt` måste vara avstängt:** dessa funktioner tar emot en
-egen statisk bearer-token, INTE en Supabase-utfärdad JWT. Backend-ägaren
-måste ha bekräftat med curl (se README.md, avsnittet "Verifiera verify_jwt
-med curl") att båda funktionerna faktiskt svarar korrekt INNAN token delas
-med dig - annars kan ett 401-svar bero på gatewayens JWT-krav istället för
-själva token-värdet, vilket är väldigt förvirrande att felsöka från
-app-sidan.
+**OBS - `verify_jwt` måste vara avstängt:** dessa funktioner tar emot
+telefonens egen nyckel, INTE en Supabase-utfärdad JWT. Ett 401-svar från
+funktionen har alltid `code`; saknas den kommer svaret från gatewayen och
+`verify_jwt` är fel (se README.md, avsnittet "Verifiera verify_jwt med
+curl").
 
 ## Ett enda datumformat i hela API:et
 
@@ -115,7 +112,7 @@ endpoints nedan; ingen custom date-parsing-logik ska behövas.
 
 ```
 GET https://<project-ref>.supabase.co/functions/v1/list-events
-Authorization: Bearer <SCANNER_BEARER_TOKEN>
+Authorization: Bearer <telefonens nyckel>
 ```
 
 Svar:
@@ -147,20 +144,16 @@ enhet ser bara sina egna scanningar - så det är alltid servern som räknar.
 
 ```
 POST https://<project-ref>.supabase.co/functions/v1/scan-ticket
-Authorization: Bearer <SCANNER_BEARER_TOKEN>
+Authorization: Bearer <telefonens nyckel>
 Content-Type: application/json
 
 { "ticket_code": "8QK2R7ZXNPB4W0VE1TS93CMHYA", "device": "iPhone - Entré 1", "event_id": "550e8400-e29b-41d4-a716-446655440000" }
 ```
 
-**`event_id` är VALFRITT** (ordern "Skannern ska veta vilken
-föreställning den släpper in till", 2026-10-06, Del A/B) - id:t för den
+**`event_id` är OBLIGATORISKT** (sedan 2026-12-23) - id:t för den
 föreställning som för närvarande är vald i appen (från `list-events`
-nedan). Skickas det inte alls fungerar allt exakt som innan detta fält
-fanns - helt bakåtkompatibelt, en äldre appversion kräver ingen
-serverändring. Skickas det och inte ser ut som ett UUID: servern svarar
-`400`. Skickas det och är ett giltigt UUID men skiljer sig från
-biljettens EGNA event: biljetten avvisas (`"invalid"`) med ett
+ovan). Saknas det, eller inte ser ut som ett UUID: servern svarar `400`.
+Är det ett giltigt UUID men skiljer sig från biljettens EGNA event: biljetten avvisas (`"invalid"`) med ett
 förklarande `message`, UTAN att checkas in och UTAN att avslöja om den
 redan är incheckad på sitt rätta event (se `message` nedan).
 
@@ -206,7 +199,7 @@ när biljetten gäller en annan föreställning än den som är vald i appen:
 
 | Fält | Värde |
 |---|---|
-| `reason` | `"wrong_event"` vid fel föreställning, `"not_today"` vid fel dag (bara med telefonens egen nyckel), annars `null` |
+| `reason` | `"wrong_event"` vid fel föreställning, `"not_today"` vid fel dag, annars `null` |
 | `ticket_event_id` | id för biljettens egen föreställning (samma id som i `list-events`) |
 | `ticket_event_starts_at` | dess starttid, ISO 8601 i UTC utan decimaler (kan vara `null`) |
 
@@ -228,7 +221,7 @@ när biljetten gäller en annan föreställning än den som är vald i appen:
 
 ```
 POST https://<project-ref>.supabase.co/functions/v1/admit-group
-Authorization: Bearer <SCANNER_BEARER_TOKEN>
+Authorization: Bearer <telefonens nyckel>
 { "ticket_code": "...", "device": "iPhone Entré 1", "event_id": "<uuid>" }
 ```
 
@@ -327,30 +320,11 @@ kommer tillbaka (grönt för `ok`, gult för `duplicate`, rött för `invalid`).
 Finns `message` för ett `"invalid"`-resultat: visa den texten tydligt
 tillsammans med den röda avvisningen.
 
-## Bearer-token
-
-```
-SCANNER_BEARER_TOKEN = <sätts via supabase secrets set>
-```
-
-Detta är EN gemensam, statisk hemlig token som backend-ägaren genererar
-(t.ex. `openssl rand -hex 32`) och sätter med:
-
-```
-supabase secrets set SCANNER_BEARER_TOKEN=<det genererade värdet>
-```
-
-Det faktiska värdet delas separat (t.ex. via en lösenordshanterare) - lägg
-ALDRIG in det riktiga värdet i kod, README eller versionshantering. Appen
-ska bunta med tokenet i sin build-konfiguration (t.ex. som en
-build-konfigurationsvariabel per miljö - test/prod), inte hårdkodat i
-källkoden.
-
 ## Sammanfattning - vad iOS-utvecklaren behöver få av backend-ägaren
 
 - [x] `<project-ref>` = `oyqgxnmwojjjpoubdlfa` (bas-URL:
       `https://oyqgxnmwojjjpoubdlfa.supabase.co/functions/v1`)
-- [ ] Det faktiska värdet för `SCANNER_BEARER_TOKEN`
+- [x] Ingen delad token. Telefonen får sin egen nyckel via `scanner-connect`
 - [ ] Bekräftelse på att `list-events` och `scan-ticket` är deployade MED
       `verify_jwt` avstängt (`supabase functions deploy list-events
       scan-ticket --no-verify-jwt`, plus `verify_jwt = false` i

@@ -10,7 +10,7 @@
 // bort alla ordrar som passerat sin expires_at utan att bli paid/expired.
 //
 // Autentiseras med en statisk bearer-token (Supabase secret CRON_SECRET),
-// samma konstant-tid-jämförelsemönster som SCANNER_BEARER_TOKEN. Detta är
+// jämförd i konstant tid (timingSafeEqual). Detta är
 // INTE en admin-sessionstoken (ingen PIN-inloggning inblandad) eftersom
 // anroparen är ett schemalagt jobb utan mänsklig inloggning.
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'

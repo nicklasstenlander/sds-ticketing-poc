@@ -1,19 +1,16 @@
 // Gemensam behörighetskontroll för skannern: list-events, scan-ticket,
-// admit-group och scanner-disconnect (Rideau 2.0, fas 1).
+// admit-group och scanner-disconnect (Rideau 2.0).
 //
-// Två utfall under övergången:
-//   device - en telefons egen nyckel (scanner_devices). Gäller bara en
-//            arrangör och de datum arrangören valt.
-//   legacy - den delade SCANNER_BEARER_TOKEN (appversion 1.4). Beteendet i
-//            funktionerna är exakt som före fas 1. Tas bort i fas 3.
+// Varje telefon har en egen nyckel (scanner_devices). Den gäller bara en
+// arrangör och de datum arrangören valt. Den tidigare delade token för alla
+// telefoner är borttagen (fas 3, 2026-12-23).
 import { jsonResponse } from './cors.ts'
-import { bearerTokenFrom, timingSafeEqual } from './adminToken.ts'
+import { bearerTokenFrom } from './adminToken.ts'
 import { createAdminClient } from './supabaseAdmin.ts'
 import { hashDeviceToken, isDeviceToken } from './scannerCodes.ts'
 import { isKeyExpired } from './scannerRules.ts'
 
-export interface DeviceScanner {
-  kind: 'device'
+export interface Scanner {
   organizerId: string
   organizerName: string
   deviceId: string
@@ -21,8 +18,6 @@ export interface DeviceScanner {
   dateTo: string | null
   isDemo: boolean
 }
-
-export type Scanner = DeviceScanner | { kind: 'legacy' }
 
 export type ScannerResult = { ok: true; scanner: Scanner } | { ok: false; response: Response }
 
@@ -38,14 +33,11 @@ function deny(code: keyof typeof DENIALS): ScannerResult {
   return { ok: false, response: jsonResponse({ error: DENIALS[code], code }, 401) }
 }
 
-/** Vilken sorts nyckel anropet bär, utan databasanrop. null = varken
- * eller; neka direkt i stället för att starta några uppslag. */
-export function scannerCredentialKind(req: Request): Scanner['kind'] | null {
+/** Telefonens nyckel ur anropet, utan databasanrop. null = inget som ser ut
+ * som en nyckel; neka direkt i stället för att starta några uppslag. */
+export function scannerKeyFrom(req: Request): string | null {
   const token = bearerTokenFrom(req)
-  if (!token) return null
-  const legacyToken = Deno.env.get('SCANNER_BEARER_TOKEN')
-  if (legacyToken && timingSafeEqual(token, legacyToken)) return 'legacy'
-  return isDeviceToken(token) ? 'device' : null
+  return token && isDeviceToken(token) ? token : null
 }
 
 export function eventNotAllowedResponse(): Response {
@@ -56,19 +48,14 @@ export function eventNotAllowedResponse(): Response {
 }
 
 export async function resolveScanner(req: Request): Promise<ScannerResult> {
-  const kind = scannerCredentialKind(req)
-  if (!kind) return deny('UNAUTHORIZED')
-  if (kind === 'legacy') {
-    // Underlag för fas 3 (när kan den stängas?). Aldrig värdet.
-    console.log('scanner-auth: legacy token användes')
-    return { ok: true, scanner: { kind: 'legacy' } }
-  }
+  const key = scannerKeyFrom(req)
+  if (!key) return deny('UNAUTHORIZED')
 
   const supabase = createAdminClient()
   const { data, error } = await supabase
     .from('scanner_devices')
     .select('id, organizer_id, date_from, date_to, last_used_at, revoked_at, organizers(name, is_demo)')
-    .eq('token_hash', await hashDeviceToken(bearerTokenFrom(req)!))
+    .eq('token_hash', await hashDeviceToken(key))
     .maybeSingle()
 
   // Ett databasfel får inte se ut som en ogiltig nyckel - då skulle appen
@@ -101,7 +88,6 @@ export async function resolveScanner(req: Request): Promise<ScannerResult> {
   return {
     ok: true,
     scanner: {
-      kind: 'device',
       organizerId: data.organizer_id,
       organizerName: organizer?.name ?? '',
       deviceId: data.id,

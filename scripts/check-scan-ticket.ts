@@ -27,15 +27,14 @@ function assertEqual(actual: unknown, expected: unknown, label: string) {
 const EVENT_A = 'aaaaaaaa-0000-0000-0000-000000000000'
 const EVENT_B = 'bbbbbbbb-0000-0000-0000-000000000000'
 
-// === Grundfallen utan event_id (gammal appversion - requestedEventId
-// null) - oförändrat beteende, samma tre resultat som förut. ===
+// === Grundfallen: rätt event, samma dag. ===
 
 assertEqual(
   determineScanOutcome({
     ticketStatus: 'valid',
     eventStatus: 'published',
     ticketEventId: EVENT_A,
-    requestedEventId: null,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -43,14 +42,14 @@ assertEqual(
     orderStatus: 'paid',
   }),
   { result: 'ok', message: null, showTicketType: true, reason: null },
-  'Inget event_id (gammal app), giltig biljett -> ok, oförändrat',
+  'Rätt event, giltig biljett -> ok',
 )
 assertEqual(
   determineScanOutcome({
     ticketStatus: 'checked_in',
     eventStatus: 'published',
     ticketEventId: EVENT_A,
-    requestedEventId: null,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -58,14 +57,14 @@ assertEqual(
     orderStatus: 'paid',
   }),
   { result: 'duplicate', message: null, showTicketType: true, reason: null },
-  'Inget event_id, redan incheckad -> duplicate, oförändrat (showTicketType=true, ordern A2 kräver synlig typ även vid "redan incheckad")',
+  'Rätt event, redan incheckad -> duplicate, oförändrat (showTicketType=true, ordern A2 kräver synlig typ även vid "redan incheckad")',
 )
 assertEqual(
   determineScanOutcome({
     ticketStatus: 'void',
     eventStatus: 'published',
     ticketEventId: EVENT_A,
-    requestedEventId: null,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -73,18 +72,18 @@ assertEqual(
     orderStatus: 'paid',
   }),
   { result: 'invalid', message: null, showTicketType: true, reason: null },
-  'Inget event_id, annullerad biljett -> invalid (inget meddelande), oförändrat',
+  'Rätt event, annullerad biljett -> invalid (inget meddelande), oförändrat',
 )
 
 // === Rätt föreställning (event_id matchar biljettens eget event) -
-// exakt som utan event_id. ===
+// samma resultat som grundfallen. ===
 
 assertEqual(
   determineScanOutcome({
     ticketStatus: 'valid',
     eventStatus: 'published',
     ticketEventId: EVENT_A,
-    requestedEventId: EVENT_A,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -105,7 +104,7 @@ assertEqual(
     ticketStatus: 'valid',
     eventStatus: 'published',
     ticketEventId: EVENT_B,
-    requestedEventId: EVENT_A,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'TEST skanner B',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -120,7 +119,7 @@ assertEqual(
     ticketStatus: 'checked_in',
     eventStatus: 'published',
     ticketEventId: EVENT_B,
-    requestedEventId: EVENT_A,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'TEST skanner B',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -135,7 +134,7 @@ assertEqual(
     ticketStatus: 'void',
     eventStatus: 'published',
     ticketEventId: EVENT_B,
-    requestedEventId: EVENT_A,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'TEST skanner B',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -150,7 +149,7 @@ assertEqual(
     ticketStatus: 'valid',
     eventStatus: 'published',
     ticketEventId: EVENT_B,
-    requestedEventId: EVENT_A,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: null,
     ticketEventStartsAt: null,
     orderArchivedAt: null,
@@ -171,7 +170,7 @@ assertEqual(
     ticketStatus: 'valid',
     eventStatus: 'published',
     ticketEventId: EVENT_A,
-    requestedEventId: null,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: '2026-10-12T10:00:00Z',
@@ -186,7 +185,7 @@ assertEqual(
     ticketStatus: 'valid',
     eventStatus: 'published',
     ticketEventId: EVENT_A,
-    requestedEventId: null,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -201,7 +200,7 @@ assertEqual(
     ticketStatus: 'checked_in',
     eventStatus: 'published',
     ticketEventId: EVENT_A,
-    requestedEventId: null,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: '2026-10-12T10:00:00Z',
@@ -216,7 +215,7 @@ assertEqual(
     ticketStatus: 'valid',
     eventStatus: 'cancelled',
     ticketEventId: EVENT_A,
-    requestedEventId: null,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: '2026-10-12T10:00:00Z',
@@ -238,7 +237,7 @@ assertEqual(
     ticketStatus: 'valid',
     eventStatus: 'published',
     ticketEventId: EVENT_A,
-    requestedEventId: null,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -253,7 +252,7 @@ assertEqual(
     ticketStatus: 'checked_in',
     eventStatus: 'published',
     ticketEventId: EVENT_A,
-    requestedEventId: null,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -268,7 +267,7 @@ assertEqual(
     ticketStatus: 'void',
     eventStatus: 'published',
     ticketEventId: EVENT_A,
-    requestedEventId: null,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -283,7 +282,7 @@ assertEqual(
     ticketStatus: 'valid',
     eventStatus: 'published',
     ticketEventId: EVENT_A,
-    requestedEventId: null,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: '2026-10-12T10:00:00Z',
@@ -298,7 +297,7 @@ assertEqual(
     ticketStatus: 'valid',
     eventStatus: 'published',
     ticketEventId: EVENT_A,
-    requestedEventId: null,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -318,7 +317,7 @@ assertEqual(
     ticketStatus: 'valid',
     eventStatus: 'cancelled',
     ticketEventId: EVENT_B,
-    requestedEventId: EVENT_A,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'TEST skanner B',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -337,7 +336,7 @@ assertEqual(
     ticketStatus: 'valid',
     eventStatus: null,
     ticketEventId: EVENT_A,
-    requestedEventId: EVENT_A,
+    requestedEventId: EVENT_A, checkinOpen: true,
     ticketEventTitle: 'Vinterföreställningen',
     ticketEventStartsAt: '2026-12-12T14:00:00Z',
     orderArchivedAt: null,
@@ -353,14 +352,14 @@ assertEqual(
 
 const ALL_KNOWN_RESULTS = ['ok', 'duplicate', 'invalid']
 const combos: Parameters<typeof determineScanOutcome>[0][] = [
-  { ticketStatus: 'valid', eventStatus: 'published', ticketEventId: EVENT_A, requestedEventId: null, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: null, orderStatus: 'paid' },
-  { ticketStatus: 'checked_in', eventStatus: 'published', ticketEventId: EVENT_A, requestedEventId: null, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: null, orderStatus: 'paid' },
-  { ticketStatus: 'void', eventStatus: 'published', ticketEventId: EVENT_A, requestedEventId: null, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: null, orderStatus: 'paid' },
-  { ticketStatus: 'valid', eventStatus: 'cancelled', ticketEventId: EVENT_A, requestedEventId: null, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: null, orderStatus: 'paid' },
-  { ticketStatus: 'valid', eventStatus: 'published', ticketEventId: EVENT_B, requestedEventId: EVENT_A, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: null, orderStatus: 'paid' },
-  { ticketStatus: 'valid', eventStatus: 'published', ticketEventId: EVENT_A, requestedEventId: null, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: '2026-10-12T00:00:00Z', eventArchivedAt: null, orderStatus: 'paid' },
-  { ticketStatus: 'valid', eventStatus: 'published', ticketEventId: EVENT_A, requestedEventId: null, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: '2026-10-12T00:00:00Z', orderStatus: 'paid' },
-  { ticketStatus: 'valid', eventStatus: 'published', ticketEventId: EVENT_A, requestedEventId: null, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: null, orderStatus: 'cancelled' },
+  { ticketStatus: 'valid', eventStatus: 'published', ticketEventId: EVENT_A, requestedEventId: EVENT_A, checkinOpen: true, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: null, orderStatus: 'paid' },
+  { ticketStatus: 'checked_in', eventStatus: 'published', ticketEventId: EVENT_A, requestedEventId: EVENT_A, checkinOpen: true, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: null, orderStatus: 'paid' },
+  { ticketStatus: 'void', eventStatus: 'published', ticketEventId: EVENT_A, requestedEventId: EVENT_A, checkinOpen: true, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: null, orderStatus: 'paid' },
+  { ticketStatus: 'valid', eventStatus: 'cancelled', ticketEventId: EVENT_A, requestedEventId: EVENT_A, checkinOpen: true, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: null, orderStatus: 'paid' },
+  { ticketStatus: 'valid', eventStatus: 'published', ticketEventId: EVENT_B, requestedEventId: EVENT_A, checkinOpen: true, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: null, orderStatus: 'paid' },
+  { ticketStatus: 'valid', eventStatus: 'published', ticketEventId: EVENT_A, requestedEventId: EVENT_A, checkinOpen: true, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: '2026-10-12T00:00:00Z', eventArchivedAt: null, orderStatus: 'paid' },
+  { ticketStatus: 'valid', eventStatus: 'published', ticketEventId: EVENT_A, requestedEventId: EVENT_A, checkinOpen: true, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: '2026-10-12T00:00:00Z', orderStatus: 'paid' },
+  { ticketStatus: 'valid', eventStatus: 'published', ticketEventId: EVENT_A, requestedEventId: EVENT_A, checkinOpen: true, ticketEventTitle: 't', ticketEventStartsAt: null, orderArchivedAt: null, eventArchivedAt: null, orderStatus: 'cancelled' },
 ]
 for (const c of combos) {
   const outcome = determineScanOutcome(c)
@@ -390,7 +389,7 @@ const WRONG_EVENT_SCAN: OutcomeParams = {
   ticketStatus: 'valid',
   eventStatus: 'published',
   ticketEventId: EVENT_B,
-  requestedEventId: EVENT_A,
+  requestedEventId: EVENT_A, checkinOpen: true,
   ticketEventTitle: 'TEST skanner B',
   // Postgres-format (offset, mikrosekunder) - svaret ska ha Swift-formatet.
   ticketEventStartsAt: '2026-12-12T14:00:00.123456+00:00',
@@ -415,7 +414,6 @@ assertEqual(
 )
 
 const NOT_WRONG_EVENT: [string, Partial<OutcomeParams>, string][] = [
-  ['inget event_id (gammal app)', { requestedEventId: null }, 'ok'],
   ['rätt föreställning', { requestedEventId: EVENT_B }, 'ok'],
   ['redan incheckad på rätt föreställning', { requestedEventId: EVENT_B, ticketStatus: 'checked_in' }, 'duplicate'],
   ['annullerad biljett', { requestedEventId: EVENT_B, ticketStatus: 'void' }, 'invalid'],

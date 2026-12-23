@@ -3,9 +3,9 @@
 // Anropas av den framtida iOS-scanner-appen. Returnerar publicerade events
 // (id, titel, datum, antal sålda biljetter) så appen kan visa en lista att
 // välja event att scanna mot. Samma behörighet som scan-ticket, se
-// _shared/scannerAuth.ts. Med telefonens egen nyckel (2026-12-22) listas
-// bara arrangörens event inom nyckelns datum, varje event får
-// checkin_open, och svaret får access { organizer_name, date_from, date_to }.
+// _shared/scannerAuth.ts. Bara arrangörens event inom nyckelns datum listas,
+// varje event har checkin_open, och svaret har
+// access { organizer_name, date_from, date_to }.
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
@@ -35,15 +35,14 @@ Deno.serve(async (req: Request) => {
     .from('events')
     .select('id, title, venue, starts_at, capacity, sold_count, poster_landscape_url, poster_portrait_url, organizers(name)')
     .eq('status', 'published')
+    .eq('organizer_id', scanner.organizerId)
+    .gte('starts_at', startOfStockholmDay(scanner.dateFrom))
     // Arkiverade event (ordern "Arkiv för ordrar och event" 2026-10-12)
     // ska inte visas i scannerappens eventlista - samma motivering som
     // public-events.
     .is('archived_at', null)
     .order('starts_at', { ascending: true })
-  if (scanner.kind === 'device') {
-    query = query.eq('organizer_id', scanner.organizerId).gte('starts_at', startOfStockholmDay(scanner.dateFrom))
-    if (scanner.dateTo) query = query.lt('starts_at', startOfStockholmDay(nextDate(scanner.dateTo)))
-  }
+  if (scanner.dateTo) query = query.lt('starts_at', startOfStockholmDay(nextDate(scanner.dateTo)))
   const { data, error } = await query
 
   if (error) {
@@ -93,15 +92,12 @@ Deno.serve(async (req: Request) => {
       poster_landscape_url: e.poster_landscape_url,
       poster_portrait_url: e.poster_portrait_url,
       organizer_name: organizer?.name ?? null,
-      ...(scanner.kind === 'device' ? { checkin_open: isCheckinOpen(e.starts_at, scanner.isDemo, now) } : {}),
+      checkin_open: isCheckinOpen(e.starts_at, scanner.isDemo, now),
     }
   })
 
-  if (scanner.kind === 'device') {
-    return jsonResponse({
-      events,
-      access: { organizer_name: scanner.organizerName, date_from: scanner.dateFrom, date_to: scanner.dateTo },
-    })
-  }
-  return jsonResponse({ events })
+  return jsonResponse({
+    events,
+    access: { organizer_name: scanner.organizerName, date_from: scanner.dateFrom, date_to: scanner.dateTo },
+  })
 })

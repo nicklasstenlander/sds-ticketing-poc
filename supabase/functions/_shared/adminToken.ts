@@ -78,8 +78,8 @@ export function bearerTokenFrom(req: Request): string | null {
 
 /**
  * Jämför två strängar i konstant tid (oberoende av var första avvikande
- * tecken finns) för att undvika timing-attacker mot PIN-koden och
- * SCANNER_BEARER_TOKEN. Ett vanligt `===` avbryter jämförelsen vid första
+ * tecken finns) för att undvika timing-attacker mot statiska hemligheter
+ * (t.ex. CRON_SECRET). Ett vanligt `===` avbryter jämförelsen vid första
  * avvikande tecken, vilket i teorin läcker information via svarstiden -
  * irrelevant för en PoC men billigt att göra rätt.
  */

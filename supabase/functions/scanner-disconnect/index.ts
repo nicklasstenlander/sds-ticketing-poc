@@ -9,7 +9,7 @@
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
-import { resolveScanner, scannerCredentialKind } from '../_shared/scannerAuth.ts'
+import { resolveScanner } from '../_shared/scannerAuth.ts'
 
 await instrumentEdgeFunctions()
 
@@ -18,13 +18,8 @@ Deno.serve(async (req: Request) => {
   if (preflight) return preflight
   if (req.method !== 'POST') return jsonResponse({ error: 'Metoden stöds inte.' }, 405)
 
-  // Den delade token hör inte till någon telefon och kan inte stängas här.
-  if (scannerCredentialKind(req) === 'legacy') {
-    return jsonResponse({ error: 'Ej behörig.', code: 'UNAUTHORIZED' }, 401)
-  }
   const auth = await resolveScanner(req)
   if (!auth.ok) return auth.response
-  if (auth.scanner.kind !== 'device') return jsonResponse({ error: 'Ej behörig.', code: 'UNAUTHORIZED' }, 401)
 
   const { error } = await createAdminClient()
     .from('scanner_devices')

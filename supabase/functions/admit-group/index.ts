@@ -2,9 +2,9 @@
 //
 // Anropas av iOS-skannerappen ("Insläpp") när personalen trycker på
 // "Släpp in hela gruppen (N)" efter en lyckad skanning. Samma behörighet som
-// scan-ticket (_shared/scannerAuth.ts). Med telefonens egen nyckel nekas
-// dessutom ett event utanför nyckeln (403 EVENT_NOT_ALLOWED) och fel dag
-// (409 NOT_TODAY), och en annan arrangörs biljett ger TICKET_NOT_FOUND.
+// scan-ticket (_shared/scannerAuth.ts). Ett event utanför telefonens nyckel
+// nekas (403 EVENT_NOT_ALLOWED), liksom fel dag (409 NOT_TODAY), och en annan
+// arrangörs biljett ger TICKET_NOT_FOUND.
 //
 // Request:  { ticket_code: string, device?: string, event_id: string }
 // Svar 200: { admitted: number, group_size: number, checked_in_total: number }
@@ -63,41 +63,38 @@ Deno.serve(async (req: Request) => {
   const eventId = (body.event_id ?? '').trim()
 
   if (!ticketCode) return jsonResponse({ error: 'ticket_code krävs.' }, 400)
-  // event_id är OBLIGATORISKT här (till skillnad från scan-ticket): en
-  // gruppincheckning ska aldrig kunna ske mot "något" event.
+  // event_id är obligatoriskt: en gruppincheckning ska aldrig kunna ske mot
+  // "något" event.
   if (!eventId || !UUID_PATTERN.test(eventId)) {
     return jsonResponse({ error: 'event_id krävs och måste vara ett giltigt UUID.' }, 400)
   }
 
   const supabase = createAdminClient()
 
-  if (scanner.kind === 'device') {
-    const { data: event, error: eventError } = await supabase
-      .from('events')
-      .select('organizer_id, starts_at')
-      .eq('id', eventId)
-      .maybeSingle()
-    if (eventError) return jsonResponse({ error: `Databasfel: ${eventError.message}` }, 500)
-    if (
-      !event ||
-      event.organizer_id !== scanner.organizerId ||
-      !isEventInRange(event.starts_at, scanner.dateFrom, scanner.dateTo)
-    ) {
-      return eventNotAllowedResponse()
-    }
-    const now = new Date()
-    if (!isCheckinOpen(event.starts_at, scanner.isDemo, now)) {
-      return jsonResponse({ error: notTodayMessage(event.starts_at, now), code: 'NOT_TODAY' }, 409)
-    }
+  const { data: event, error: eventError } = await supabase
+    .from('events')
+    .select('organizer_id, starts_at')
+    .eq('id', eventId)
+    .maybeSingle()
+  if (eventError) return jsonResponse({ error: `Databasfel: ${eventError.message}` }, 500)
+  if (
+    !event ||
+    event.organizer_id !== scanner.organizerId ||
+    !isEventInRange(event.starts_at, scanner.dateFrom, scanner.dateTo)
+  ) {
+    return eventNotAllowedResponse()
+  }
+  const now = new Date()
+  if (!isCheckinOpen(event.starts_at, scanner.isDemo, now)) {
+    return jsonResponse({ error: notTodayMessage(event.starts_at, now), code: 'NOT_TODAY' }, 409)
   }
 
   const { data, error } = await supabase.rpc('admit_group', {
     p_ticket_code: ticketCode,
     p_device: device,
     p_event_id: eventId,
-    ...(scanner.kind === 'device'
-      ? { p_scanner_device_id: scanner.deviceId, p_organizer_id: scanner.organizerId }
-      : {}),
+    p_scanner_device_id: scanner.deviceId,
+    p_organizer_id: scanner.organizerId,
   })
 
   if (error) {
