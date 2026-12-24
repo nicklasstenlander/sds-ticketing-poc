@@ -630,7 +630,7 @@ som avsnitt 2/8) innan du deployar `admin-update-event`/`admin-delete-event`.
   annars 400 `PUBLISH_DETAILS_MISSING`. Ett event som redan är publicerat går
   att spara utan dem. En ny kategori kräver en migration och en rad i
   `_shared/eventCategories.ts`, se
-  `supabase/migrations/20261224080000_event_category_city.sql`.
+  `supabase/migrations/20261224075557_event_category_city.sql`.
 - **`admin-delete-event`** - raderar eventet permanent OM det saknar
   kopplade ordrar (alla statusar räknas, inte bara betalda). Har eventet
   ordrar sätts `status = 'cancelled'` istället för en rå delete - aldrig

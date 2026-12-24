@@ -1,7 +1,7 @@
 // Evenemangens kategorier (Rideau 2.0, fas 3B): kod, svenskt namn och
 // ordning i listor. Används av admin-funktionerna, app-events och webbens
 // formulär. Koderna måste stämma med events_category_check i databasen,
-// se 20261224080000_event_category_city.sql för hur en ny läggs till.
+// se 20261224075557_event_category_city.sql för hur en ny läggs till.
 export const EVENT_CATEGORIES = [
   { code: 'dance', label: 'Dans' },
   { code: 'theatre', label: 'Teater' },
