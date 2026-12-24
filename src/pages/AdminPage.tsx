@@ -3,11 +3,13 @@ import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Layout } from '../components/Layout'
 import { AdminNav } from '../components/AdminNav'
-import { callFunction } from '../lib/functionsApi'
+import { ApiError, callFunction } from '../lib/functionsApi'
 import { supabase } from '../lib/supabaseClient'
 import { getActiveOrganizerId, setActiveOrganizerId } from '../lib/organizerContext'
 import type { AdminEventRow } from '../lib/types'
 import { CreateEventWizard } from './admin/CreateEventWizard'
+import { EventDetailsFields } from './admin/EventDetailsFields'
+import type { EventDetailsValue } from './admin/EventDetailsFields'
 import { DiscountCodesSection } from './admin/DiscountCodesSection'
 import { LoginForm } from './admin/AdminLoginForm'
 import { monogram } from '../lib/monogram'
@@ -29,6 +31,14 @@ import { confirmDialog } from '../lib/confirmDialog'
 
 interface AdminEventsResponse {
   events: AdminEventRow[]
+  city_suggestions?: string[]
+}
+
+const NO_DETAILS: EventDetailsValue = { category: '', city: '', familyFriendly: false }
+
+/** Publicerat event som saknar kategori eller ort: påminn i admin. */
+function lacksDetails(event: AdminEventRow): boolean {
+  return event.status === 'published' && !event.archived_at && (!event.category || !event.city)
 }
 
 interface DeleteEventResponse {
@@ -137,6 +147,8 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
 
   const [title, setTitle] = useState('')
   const [venue, setVenue] = useState('')
+  const [details, setDetails] = useState<EventDetailsValue>(NO_DETAILS)
+  const [citySuggestions, setCitySuggestions] = useState<string[]>([])
   const [description, setDescription] = useState('')
   const [startsAt, setStartsAt] = useState('')
   const [capacity, setCapacity] = useState(150)
@@ -168,6 +180,9 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [archiveActionId, setArchiveActionId] = useState<string | null>(null)
 
   const editingEvent = events?.find((e) => e.id === editingEventId) ?? null
+  // Orten på det senast skapade eventet förifylls när ett nytt skapas.
+  const defaultCity =
+    (events ?? []).filter((e) => e.city).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]?.city ?? ''
   const capacityTooLow = editingEvent !== null && capacity < editingEvent.sold_count
 
   const formSectionRef = useRef<HTMLDivElement>(null)
@@ -182,6 +197,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       const query = includeArchived ? 'admin-events?include_archived=1' : 'admin-events'
       const res = await callFunction<AdminEventsResponse>(query, { auth: true })
       setEvents(res.events)
+      setCitySuggestions(res.city_suggestions ?? [])
       return res.events
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Kunde inte hämta föreställningarna.')
@@ -240,6 +256,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     setEditingEventId(null)
     setTitle('')
     setVenue('')
+    setDetails(NO_DETAILS)
     setDescription('')
     setStartsAt('')
     setCapacity(150)
@@ -254,6 +271,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
     setEditingEventId(event.id)
     setTitle(event.title)
     setVenue(event.venue ?? '')
+    setDetails({ category: event.category ?? '', city: event.city ?? '', familyFriendly: event.family_friendly })
     setDescription(event.description ?? '')
     // Ett dublicerat event har medvetet inget datum satt än - lämna
     // fältet tomt istället för att krascha eller gissa (new Date(null)
@@ -330,6 +348,9 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
           starts_at: startsAtUtc,
           capacity,
           sales_open_at: salesOpenAt,
+          category: details.category || null,
+          city: details.city,
+          family_friendly: details.familyFriendly,
         },
       })
       resetForm()
@@ -352,6 +373,12 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
       })
       await loadEvents()
     } catch (err) {
+      // Saknas kategori eller ort: öppna formuläret där de fylls i.
+      if (err instanceof ApiError && (err.body as { code?: string } | null)?.code === 'PUBLISH_DETAILS_MISSING') {
+        startEdit(event)
+        setCreateError(`${err.message} Spara och välj sedan Publicera igen.`)
+        return
+      }
       setRowError(err instanceof Error ? err.message : 'Kunde inte ändra publiceringsstatus.')
     }
   }
@@ -687,6 +714,9 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                                     Arkiverad ({event.archived_reason === 'test' ? 'testdata' : 'dold'})
                                   </span>
                                 )}
+                                {lacksDetails(event) && (
+                                  <span className="badge badge-warning">Kategori eller ort saknas</span>
+                                )}
                                 {isUpcoming && event.sales_open_at && (
                                   <span className="badge badge-spotlight">
                                     Släpps {formatStockholmDateTime(event.sales_open_at)}
@@ -780,6 +810,17 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
                     <input value={venue} onChange={(e) => setVenue(e.target.value)} className="field" />
                   </label>
                 </div>
+                {editingEvent && lacksDetails(editingEvent) && (!details.category || !details.city.trim()) && (
+                  <p role="status" className="rounded-[var(--radius-sm)] bg-[var(--warning-soft)] px-4 py-2 text-sm text-[var(--text)]">
+                    Fyll i kategori och ort, så att besökare hittar föreställningen när de filtrerar i appen. Du kan
+                    spara även utan dem.
+                  </p>
+                )}
+                <EventDetailsFields
+                  value={details}
+                  onChange={(patch) => setDetails((d) => ({ ...d, ...patch }))}
+                  citySuggestions={citySuggestions}
+                />
                 <div>
                   <label className="block text-sm font-medium mb-2 text-[var(--text)]">Showinformation</label>
                   <textarea
@@ -900,6 +941,8 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
             </section>
           ) : creatingNew ? (
             <CreateEventWizard
+              defaultCity={defaultCity}
+              citySuggestions={citySuggestions}
               onCreated={async () => {
                 await loadEvents()
               }}

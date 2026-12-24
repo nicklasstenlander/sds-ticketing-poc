@@ -22,6 +22,7 @@ import { resolveOrganizer } from '../_shared/organizerAuth.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { toIso8601Seconds } from '../_shared/time.ts'
 import { parseAdminDateTimeInput } from '../_shared/stockholmTime.ts'
+import { canonicalCity, fetchKnownCities, parseEventDetails } from '../_shared/eventDetails.ts'
 
 interface CreateEventBody {
   title?: string
@@ -32,6 +33,11 @@ interface CreateEventBody {
   // Schemalagt biljettsläpp (ordern 2026-10-03) - ISO-sträng eller
   // undefined/null (= släpp direkt, dagens beteende).
   sales_open_at?: string | null
+  // Rideau 2.0, fas 3B. Får saknas i ett utkast, men kategori och ort
+  // krävs vid publicering (admin-update-event).
+  category?: string | null
+  city?: string | null
+  family_friendly?: boolean
 }
 
 function slugify(input: string): string {
@@ -107,10 +113,20 @@ Deno.serve(async (req: Request) => {
     salesOpenAt = parsedSalesOpenAt
   }
 
+  const parsed = parseEventDetails(body)
+  if (!parsed.ok) return jsonResponse({ error: parsed.error, code: parsed.code }, 400)
+  const details = parsed.details
+
   const baseSlug = body.slug?.trim() ? slugify(body.slug) : slugify(title)
   if (!baseSlug) return jsonResponse({ error: 'Kunde inte generera slug från titeln.' }, 400)
 
   const supabase = createAdminClient()
+
+  if (details.city) {
+    const known = await fetchKnownCities(supabase, auth.organizerId)
+    if (known.error) return jsonResponse({ error: `Databasfel: ${known.error}` }, 500)
+    details.city = canonicalCity(details.city, known.cities)
+  }
 
   // Säkerställ unik slug - prova baseSlug, sedan baseSlug-2, baseSlug-3, ...
   // Slugen är unik globalt (över alla arrangörer), inte bara inom en
@@ -143,6 +159,7 @@ Deno.serve(async (req: Request) => {
       capacity,
       organizer_id: auth.organizerId,
       sales_open_at: salesOpenAt,
+      ...details,
     })
     .select()
     .single()
