@@ -39,6 +39,11 @@ export interface EventRow {
   // Väntelista när speltiden är slutsåld (2026-11). Valfri tills
   // migrationen 20261109020000_waitlist.sql är körd.
   waitlist_enabled?: boolean
+  // Rideau 2.0, fas 3B. category är en kod ur _shared/eventCategories.ts.
+  // null på event som skapades innan fälten fanns.
+  category: string | null
+  city: string | null
+  family_friendly: boolean
 }
 
 export type ArchivedReason = 'test' | 'hidden'

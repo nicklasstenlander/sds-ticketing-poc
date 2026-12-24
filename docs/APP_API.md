@@ -23,6 +23,15 @@ högst 200. Demoarrangörer (`organizers.is_demo`) finns aldrig i listan.
   eller `ended`. Listan innehåller aldrig `ended`.
 - `low_stock`: "få kvar", samma regel som webben. Bara vid `open`.
 - `web_url`: köpsidan på webben.
+- `category`: kategorins kod, eller `null`. Koder i dag: `dance`, `theatre`,
+  `musical_show`, `music`, `comedy`, `sport`, `talk` och `other`. Nya kan
+  tillkomma, så en okänd kod får aldrig ge fel i appen.
+- `category_label`: kategorins svenska namn, eller `null`. Visa alltid det
+  här namnet, så att nya kategorier fungerar utan ny appversion.
+- `city`: orten, eller `null`. Samma ort har samma stavning hos alla
+  arrangörer. `venue` är lokalen och är fritext.
+- `family_friendly`: `true` visas som "Passar barn". `false` betyder bara att
+  arrangören inte har kryssat i rutan.
 - `server_time`: använd den för nedräkning, inte telefonens klocka.
 
 ## `GET app-events?slug=<slug>`

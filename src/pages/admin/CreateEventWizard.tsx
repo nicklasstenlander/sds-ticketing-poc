@@ -3,6 +3,8 @@ import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { callFunction } from '../../lib/functionsApi'
 import type { EventRow } from '../../lib/types'
+import { categoryLabel } from '../../../supabase/functions/_shared/eventCategories.ts'
+import { EventDetailsFields } from './EventDetailsFields'
 import { stockholmWallClockToUtcIso, formatStockholmDateTime } from '../../lib/stockholmTime'
 
 interface CreateEventResponse {
@@ -39,9 +41,14 @@ function newTicketType(overrides: Partial<DraftTicketType> = {}): DraftTicketTyp
 // som draft (syns i admin-listan, kan färdigställas/publiceras manuellt
 // därifrån) istället för att tyst försvinna.
 export function CreateEventWizard({
+  defaultCity,
+  citySuggestions,
   onCreated,
   onClose,
 }: {
+  // Orten på arrangörens senast skapade event, '' om ingen finns.
+  defaultCity: string
+  citySuggestions: string[]
   onCreated: () => void
   onClose: () => void
 }) {
@@ -52,6 +59,11 @@ export function CreateEventWizard({
 
   const [title, setTitle] = useState('')
   const [venue, setVenue] = useState('')
+  const [category, setCategory] = useState('')
+  // null = orört, då visas arrangörens senaste ort.
+  const [cityInput, setCityInput] = useState<string | null>(null)
+  const city = cityInput ?? defaultCity
+  const [familyFriendly, setFamilyFriendly] = useState(false)
   const [date, setDate] = useState('')
   const [time, setTime] = useState('')
   const [capacity, setCapacity] = useState(150)
@@ -75,6 +87,9 @@ export function CreateEventWizard({
   function resetFields() {
     setTitle('')
     setVenue('')
+    setCategory('')
+    setCityInput(null)
+    setFamilyFriendly(false)
     setDate('')
     setTime('')
     setCapacity(150)
@@ -93,6 +108,8 @@ export function CreateEventWizard({
 
   const step1Valid =
     title.trim().length > 0 &&
+    category !== '' &&
+    city.trim().length > 0 &&
     date.length > 0 &&
     time.length > 0 &&
     capacity >= 1 &&
@@ -137,7 +154,16 @@ export function CreateEventWizard({
       const { event } = await callFunction<CreateEventResponse>('admin-create-event', {
         auth: true,
         method: 'POST',
-        body: { title, venue, starts_at: startsAt, capacity, sales_open_at: salesOpenAt },
+        body: {
+          title,
+          venue,
+          starts_at: startsAt,
+          capacity,
+          sales_open_at: salesOpenAt,
+          category,
+          city,
+          family_friendly: familyFriendly,
+        },
       })
 
       for (const t of ticketTypes) {
@@ -231,6 +257,16 @@ export function CreateEventWizard({
             />
             </label>
           </div>
+          <EventDetailsFields
+            required
+            value={{ category, city, familyFriendly }}
+            onChange={(patch) => {
+              if (patch.category !== undefined) setCategory(patch.category)
+              if (patch.city !== undefined) setCityInput(patch.city)
+              if (patch.familyFriendly !== undefined) setFamilyFriendly(patch.familyFriendly)
+            }}
+            citySuggestions={citySuggestions}
+          />
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block">
@@ -406,6 +442,9 @@ export function CreateEventWizard({
             {[
               ['Titel', title],
               ['Plats', venue || '–'],
+              ['Kategori', categoryLabel(category) ?? '–'],
+              ['Ort', city.trim()],
+              ['Passar barn', familyFriendly ? 'Ja' : 'Nej'],
               ['Datum', `${date} ${time}`],
               ['Platsantal', String(capacity)],
               [

@@ -24,6 +24,7 @@ import { toIso8601Seconds } from '../_shared/time.ts'
 import { computeSalesState, type SalesState } from '../_shared/salesState.ts'
 import { computePricingSummary } from '../_shared/ticketPricing.ts'
 import { trustedPosterUrl } from '../_shared/posterUrl.ts'
+import { categoryLabel } from '../_shared/eventCategories.ts'
 import { isLowStock } from '../_shared/lowStock.ts'
 import { MAX_TOTAL_QTY } from '../_shared/purchaseLimits.ts'
 import { readPlatformFeeFlatOre, readPlatformFeeMode } from '../_shared/platformFee.ts'
@@ -33,7 +34,7 @@ const MAX_EVENTS = 200
 // Biljettyperna bäddas in i samma fråga: ett separat .in() med 200 id:n
 // skulle ge en mycket lång adress.
 const LIST_COLUMNS =
-  'slug, title, venue, starts_at, sales_open_at, capacity, sold_count, poster_landscape_url, poster_portrait_url, ticket_types(id, name, price_ore, sort_order), organizers!inner(name, slug, payment_mode)'
+  'slug, title, venue, starts_at, sales_open_at, capacity, sold_count, poster_landscape_url, poster_portrait_url, category, city, family_friendly, ticket_types(id, name, price_ore, sort_order), organizers!inner(name, slug, payment_mode)'
 const DETAIL_COLUMNS = LIST_COLUMNS.replace('payment_mode)', 'payment_mode, legal_name, org_number, terms_url), description')
 
 interface OrganizerRow {
@@ -55,6 +56,9 @@ interface EventRow {
   sold_count: number
   poster_landscape_url: string | null
   poster_portrait_url: string | null
+  category: string | null
+  city: string | null
+  family_friendly: boolean
   description?: string | null
   ticket_types: { id: string; name: string; price_ore: number; sort_order: number }[]
   organizers: OrganizerRow | OrganizerRow[]
@@ -76,6 +80,10 @@ interface AppEvent {
   sales_state: SalesState
   low_stock: boolean
   web_url: string
+  category: string | null
+  category_label: string | null
+  city: string | null
+  family_friendly: boolean
 }
 
 function respond(body: unknown, status = 200): Response {
@@ -95,6 +103,7 @@ const organizerOf = (ev: EventRow) => (Array.isArray(ev.organizers) ? ev.organiz
 function toAppEvent(ev: EventRow, frontendBaseUrl: string, now: Date): AppEvent {
   const organizer = organizerOf(ev)
   const pricing = computePricingSummary(ev.ticket_types)
+  const label = categoryLabel(ev.category)
   const salesState = computeSalesState({
     salesOpenAt: ev.sales_open_at,
     startsAt: ev.starts_at,
@@ -119,6 +128,11 @@ function toAppEvent(ev: EventRow, frontendBaseUrl: string, now: Date): AppEvent 
     // Som på /evenemang: "få kvar" visas bara medan biljetterna säljs.
     low_stock: salesState === 'open' && ev.ticket_types.length > 0 && isLowStock(ev.capacity, ev.sold_count),
     web_url: `${frontendBaseUrl}/#/kop/${ev.slug}`,
+    // En kod som den här versionen inte känner till visas som ingen kategori.
+    category: label ? ev.category : null,
+    category_label: label,
+    city: ev.city,
+    family_friendly: ev.family_friendly,
   }
 }
 

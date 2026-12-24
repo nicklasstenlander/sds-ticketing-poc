@@ -19,7 +19,11 @@
         "sales_open_at": null,
         "sales_state": "open",
         "low_stock": false,
-        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/vinterforestallning"
+        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/vinterforestallning",
+        "category": "dance",
+        "category_label": "Dans",
+        "city": "Sollentuna",
+        "family_friendly": true
       },
       {
         "slug": "fa-kvar",
@@ -36,7 +40,11 @@
         "sales_open_at": null,
         "sales_state": "open",
         "low_stock": true,
-        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/fa-kvar"
+        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/fa-kvar",
+        "category": "theatre",
+        "category_label": "Teater",
+        "city": "Nacka",
+        "family_friendly": false
       },
       {
         "slug": "slutsald",
@@ -53,7 +61,11 @@
         "sales_open_at": null,
         "sales_state": "sold_out",
         "low_stock": false,
-        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/slutsald"
+        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/slutsald",
+        "category": "dance",
+        "category_label": "Dans",
+        "city": "Sollentuna",
+        "family_friendly": false
       },
       {
         "slug": "slapps-snart",
@@ -70,7 +82,11 @@
         "sales_open_at": "2027-01-10T09:00:00Z",
         "sales_state": "upcoming",
         "low_stock": false,
-        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/slapps-snart"
+        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/slapps-snart",
+        "category": "musical_show",
+        "category_label": "Musikal och show",
+        "city": "Sollentuna",
+        "family_friendly": true
       },
       {
         "slug": "fri-entre",
@@ -89,7 +105,11 @@
         "sales_open_at": null,
         "sales_state": "open",
         "low_stock": false,
-        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/fri-entre"
+        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/fri-entre",
+        "category": "talk",
+        "category_label": "Föreläsning och samtal",
+        "city": "Sollentuna",
+        "family_friendly": false
       },
       {
         "slug": "utan-biljettyper",
@@ -106,7 +126,11 @@
         "sales_open_at": null,
         "sales_state": "open",
         "low_stock": false,
-        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/utan-biljettyper"
+        "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/utan-biljettyper",
+        "category": null,
+        "category_label": null,
+        "city": null,
+        "family_friendly": false
       }
     ],
     "server_time": "2027-01-02T12:00:00Z"
@@ -130,6 +154,10 @@
       "sales_state": "open",
       "low_stock": false,
       "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/vinterforestallning",
+      "category": "dance",
+      "category_label": "Dans",
+      "city": "Sollentuna",
+      "family_friendly": true,
       "description": "En föreställning av skolans elever.",
       "ticket_types": [
         {
@@ -175,6 +203,10 @@
       "sales_state": "ended",
       "low_stock": false,
       "web_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/vinterforestallning",
+      "category": "dance",
+      "category_label": "Dans",
+      "city": "Sollentuna",
+      "family_friendly": true,
       "description": null,
       "ticket_types": [
         {

@@ -27,6 +27,7 @@ import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { resolveOrganizer } from '../_shared/organizerAuth.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { toIso8601Seconds } from '../_shared/time.ts'
+import { citySuggestions, fetchKnownCities } from '../_shared/eventDetails.ts'
 import { revenueByEvent } from './revenue.ts'
 import type { RevenueItem } from './revenue.ts'
 
@@ -58,7 +59,7 @@ Deno.serve(async (req: Request) => {
   let query = supabase
     .from('events')
     .select(
-      'id, slug, title, venue, description, starts_at, status, created_at, capacity, sold_count, poster_landscape_url, poster_portrait_url, sales_open_at, archived_at, archived_by, archived_reason, waitlist_enabled',
+      'id, slug, title, venue, description, starts_at, status, created_at, capacity, sold_count, poster_landscape_url, poster_portrait_url, sales_open_at, archived_at, archived_by, archived_reason, waitlist_enabled, category, city, family_friendly',
     )
     .eq('organizer_id', auth.organizerId)
     .order('starts_at', { ascending: true })
@@ -82,6 +83,12 @@ Deno.serve(async (req: Request) => {
 
   if (organizerError) {
     return jsonResponse({ error: `Kunde inte hämta arrangören: ${organizerError.message}` }, 500)
+  }
+
+  // Förslag till ortfältet (Rideau 2.0, fas 3B).
+  const known = await fetchKnownCities(supabase, auth.organizerId)
+  if (known.error) {
+    return jsonResponse({ error: `Kunde inte hämta orter: ${known.error}` }, 500)
   }
 
   const eventRows = data ?? []
@@ -191,5 +198,5 @@ Deno.serve(async (req: Request) => {
     revenue_net_ore: revenue.get(e.id)?.revenue_net_ore ?? 0,
   }))
 
-  return jsonResponse({ events, organizer_slug: organizerRow.slug })
+  return jsonResponse({ events, organizer_slug: organizerRow.slug, city_suggestions: citySuggestions(known.cities) })
 })

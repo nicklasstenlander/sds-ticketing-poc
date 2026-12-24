@@ -2,6 +2,8 @@
 // nycklar och typer för app-events, order-status och create-order. Används
 // mot exempelfilerna (check-app-contract.mjs) och mot riktiga svar
 // (check-app-api-e2e.mjs). Varje funktion returnerar en lista med fel.
+import { EVENT_CATEGORIES, categoryLabel } from '../supabase/functions/_shared/eventCategories.ts'
+
 const POSTER_PREFIX = 'https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/'
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
@@ -34,6 +36,8 @@ const EVENT = {
   poster_landscape_url: poster, poster_portrait_url: poster,
   sales_open_at: nullable(time), sales_state: oneOf('upcoming', 'open', 'sold_out', 'ended'), low_stock: bool,
   web_url: (v) => typeof v === 'string' && v.startsWith('https://') && v.includes('/#/kop/'),
+  category: nullable(oneOf(...EVENT_CATEGORIES.map((c) => c.code))), category_label: nullable(text),
+  city: nullable((v) => text(v) && v.length <= 60 && v === v.trim()), family_friendly: bool,
 }
 const EVENT_DETAIL = {
   ...EVENT,
@@ -48,6 +52,7 @@ function eventRules(ev, path) {
   const errors = []
   if (ev.low_stock && ev.sales_state !== 'open') errors.push(`${path}: low_stock bara när sales_state är open`)
   if (ev.from_price_ore !== null && ev.from_price_ore > ev.to_price_ore) errors.push(`${path}: from_price_ore högre än to_price_ore`)
+  if (ev.category_label !== categoryLabel(ev.category)) errors.push(`${path}: category_label stämmer inte med category`)
   return errors
 }
 

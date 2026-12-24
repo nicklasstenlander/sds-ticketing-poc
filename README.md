@@ -626,6 +626,11 @@ som avsnitt 2/8) innan du deployar `admin-update-event`/`admin-delete-event`.
   ögonblicksbild tagen vid köptillfället (avsnitt 8). Ett redan
   `cancelled`-event kan inte redigeras (409) - att återställa ett inställt
   event är explicit utanför omfattning i denna PoC.
+  Kategori och ort måste vara ifyllda när ett event går till `published`,
+  annars 400 `PUBLISH_DETAILS_MISSING`. Ett event som redan är publicerat går
+  att spara utan dem. En ny kategori kräver en migration och en rad i
+  `_shared/eventCategories.ts`, se
+  `supabase/migrations/20261224075557_event_category_city.sql`.
 - **`admin-delete-event`** - raderar eventet permanent OM det saknar
   kopplade ordrar (alla statusar räknas, inte bara betalda). Har eventet
   ordrar sätts `status = 'cancelled'` istället för en rå delete - aldrig

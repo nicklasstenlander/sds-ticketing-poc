@@ -15,7 +15,8 @@
 // alltså här, precis som innan biljettyper fanns.
 //
 // Publiceringsspärr (Tilläggsordern avsnitt 5): ett event kan bara sättas
-// till status "published" om det har minst en biljettyp. Detta kontrolleras
+// till status "published" om det har minst en biljettyp, och från utkast
+// bara om kategori och ort är ifyllda (Rideau 2.0, fas 3B). Detta kontrolleras
 // här, inte bara i frontend, eftersom backend-spärren är den som faktiskt
 // gäller.
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
@@ -24,6 +25,7 @@ import { resolveOrganizer } from '../_shared/organizerAuth.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { toIso8601Seconds } from '../_shared/time.ts'
 import { parseAdminDateTimeInput } from '../_shared/stockholmTime.ts'
+import { canonicalCity, fetchKnownCities, parseEventDetails } from '../_shared/eventDetails.ts'
 
 interface UpdateEventBody {
   event_id?: string
@@ -38,6 +40,10 @@ interface UpdateEventBody {
   sales_open_at?: string | null
   // Väntelista när speltiden är slutsåld (2026-11). undefined = rörs inte.
   waitlist_enabled?: boolean
+  // Rideau 2.0, fas 3B. undefined = rörs inte, null eller '' = töms.
+  category?: string | null
+  city?: string | null
+  family_friendly?: boolean
 }
 
 await instrumentEdgeFunctions()
@@ -71,7 +77,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: current, error: currentError } = await supabase
     .from('events')
-    .select('id, status, sold_count, organizer_id, starts_at, sales_open_at')
+    .select('id, status, sold_count, organizer_id, starts_at, sales_open_at, category, city')
     .eq('id', eventId)
     .maybeSingle()
 
@@ -172,6 +178,16 @@ Deno.serve(async (req: Request) => {
     update.waitlist_enabled = body.waitlist_enabled
   }
 
+  const parsed = parseEventDetails(body)
+  if (!parsed.ok) return jsonResponse({ error: parsed.error, code: parsed.code }, 400)
+  const details = parsed.details
+  if (details.city) {
+    const known = await fetchKnownCities(supabase, auth.organizerId, eventId)
+    if (known.error) return jsonResponse({ error: `Databasfel: ${known.error}` }, 500)
+    details.city = canonicalCity(details.city, known.cities)
+  }
+  Object.assign(update, details)
+
   if (body.status !== undefined) {
     if (body.status !== 'draft' && body.status !== 'published') {
       return jsonResponse(
@@ -196,6 +212,19 @@ Deno.serve(async (req: Request) => {
           { error: 'Eventet måste ha ett datum satt innan det kan publiceras.' },
           400,
         )
+      }
+      // Bara när eventet GÅR till publicerat: ett som redan är publicerat
+      // ska gå att spara även om fälten är tomma (admin visar en påminnelse).
+      if (current.status !== 'published') {
+        const effective = { category: current.category, city: current.city, ...details }
+        const missing = (['category', 'city'] as const).filter((field) => !effective[field])
+        if (missing.length > 0) {
+          const names = missing.map((field) => (field === 'category' ? 'kategori' : 'ort')).join(' och ')
+          return jsonResponse(
+            { error: `Fyll i ${names} innan eventet publiceras.`, code: 'PUBLISH_DETAILS_MISSING', missing },
+            400,
+          )
+        }
       }
       const { count: ticketTypeCount, error: ticketTypeCountError } = await supabase
         .from('ticket_types')
