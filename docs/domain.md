@@ -77,10 +77,6 @@ Undantag: `<link rel="canonical">` i `index.html`.
 
 Secrets slår igenom direkt, utan ny deploy.
 
-`info@rideau.nu` får synas (kontaktsidan, `SALES_EMAIL` i
-`src/pages/ContactPage.tsx`) och användas (`SUPPORT_REPLY_TO_EMAIL`) först när
-Nicklas har bekräftat att adressen tar emot mejl.
-
 SQL, körs i SQL Editor:
 
 ```sql
@@ -91,6 +87,24 @@ update organizers set terms_url = 'https://rideau.nu/#/villkor/sds' where slug =
 ```
 
 `orders.terms_url` på gamla ordrar ändras aldrig. Den visar vad kunden godkände.
+
+## Mejlen
+
+`info@rideau.nu` och `biljetter@rideau.nu` är alias i Google Workspace. Båda tar
+emot mejl, bekräftat av Nicklas 2026-12-25.
+
+| Poster hos Loopia | Hör till | Används för |
+|---|---|---|
+| MX och SPF på `@` | Google Workspace | Ta emot och svara på mejl |
+| `resend._domainkey` samt `send` och `rsend` | Resend | Mejl från Rideau: biljetter, återbetalningar, väntelista |
+
+Ändra inte posterna på `@` för Resends skull. Resend har sina egna underdomäner,
+så de två krockar inte.
+
+`info@rideau.nu` syns på kontaktsidan (`SALES_EMAIL` i
+`src/pages/ContactPage.tsx`) för frågor om att sälja via Rideau, och är
+`SUPPORT_REPLY_TO_EMAIL` sedan 2026-12-25. Frågor om SDS biljetter går till SDS
+`contact_email`.
 
 ## Återställning
 
@@ -106,7 +120,8 @@ Gör stegen i den här ordningen. Inget av dem tar bort data.
 2. **Supabase Auth:** Site URL tillbaka till
    `https://biljetter.sollentunadansochscenskola.se`. Låt `rideau.nu` stå kvar i
    Redirect URLs.
-3. **Avsändaren:** `RESEND_FROM` tillbaka till det uppskrivna gamla värdet.
+3. **Mejlen:** `RESEND_FROM` tillbaka till det uppskrivna gamla värdet.
+   `SUPPORT_REPLY_TO_EMAIL` var `info@sollentunadansochscenskola.se`.
 4. **Webben:** ta bort Custom domain i `rideau-gamla-adressen`. Sätt den direkt
    därefter till `biljetter.sollentunadansochscenskola.se` i
    `sds-ticketing-poc`. Nu slutar `rideau.nu` att svara, även länkar som redan
