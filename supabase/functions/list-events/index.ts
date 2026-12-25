@@ -78,6 +78,20 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  // Demobiljetterna räknas inte i events.sold_count (de är ingen
+  // försäljning). Demoarrangörens telefoner får dem ändå i antalet, så att
+  // "1 av 5 incheckade" stämmer med biljetterna som granskaren har.
+  const demoCounts = new Map<string, number>()
+  if (scanner.isDemo && eventIds.length > 0) {
+    const { data: demoTickets, error: demoError } = await supabase
+      .from('tickets')
+      .select('event_id, orders!inner(demo_kind)')
+      .in('event_id', eventIds)
+      .not('orders.demo_kind', 'is', null)
+    if (demoError) return jsonResponse({ error: `Kunde inte räkna demobiljetter: ${demoError.message}` }, 500)
+    for (const row of demoTickets ?? []) demoCounts.set(row.event_id, (demoCounts.get(row.event_id) ?? 0) + 1)
+  }
+
   const now = new Date()
   const events = publishedEvents.map((e) => {
     const organizer = Array.isArray(e.organizers) ? e.organizers[0] : e.organizers
@@ -87,7 +101,7 @@ Deno.serve(async (req: Request) => {
       venue: e.venue,
       date: toIso8601Seconds(e.starts_at),
       capacity: e.capacity,
-      sold_count: e.sold_count,
+      sold_count: e.sold_count + (demoCounts.get(e.id) ?? 0),
       checked_in_count: checkedInCounts.get(e.id) ?? 0,
       poster_landscape_url: e.poster_landscape_url,
       poster_portrait_url: e.poster_portrait_url,

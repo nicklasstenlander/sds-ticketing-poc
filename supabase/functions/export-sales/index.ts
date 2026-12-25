@@ -493,6 +493,8 @@ Deno.serve(async (req: Request) => {
     )
     .eq('orders.status', 'paid')
     .eq('orders.events.organizer_id', auth.organizerId)
+    // Demobiljetterna till Apples granskare är ingen försäljning.
+    .is('orders.demo_kind', null)
 
   if (scope === 'day') {
     const date = url.searchParams.get('date')

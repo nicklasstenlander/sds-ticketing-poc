@@ -45,6 +45,11 @@ villkoren (`accepted_terms: true` i `create-order`). Annars
 
 ## `POST create-order`
 
+Skicka `client: "app"` från appen. Då leder tillbaka-länken på Stripes
+betalsida till `/kop-avbrutet/`, som ber köparen stänga fönstret, i stället
+för till webbens köpsida. Utan fältet, eller med ett annat värde, är allt
+som förut. Svaret och `success_url` är desamma i båda fallen.
+
 Svar: `{ checkout_url, order_id, expires_at }`. `expires_at` är när
 betalsidan slutar gälla. Fel: `{ error, code }`, där `error` är text att
 visa och `code` är stabil. `SALES_NOT_OPEN` har även `sales_open_at`.

@@ -116,7 +116,7 @@ export async function startHarness({ name, portBase, functions, oldFunctions = [
       if (fn) return proxy(ports[fn[1]], `/${fn[2]}`, 0)
       if (req.url.startsWith('/storage/v1/')) {
         res.writeHead(200, { 'content-type': 'application/json' })
-        return req.resume().on('end', () => res.end('{"Key":"x","Id":"x"}'))
+        return req.resume().on('end', () => res.end(req.url.includes('/object/list/') ? '[]' : '{"Key":"x","Id":"x"}'))
       }
       proxy(REST_PORT, req.url.replace(/^\/rest\/v1/, ''), h.rtt)
       function proxy(port, path, delay) { setTimeout(() => {

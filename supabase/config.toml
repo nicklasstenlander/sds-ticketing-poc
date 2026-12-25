@@ -66,6 +66,9 @@ verify_jwt = false
 [functions.admin-scanner-access]
 verify_jwt = true
 
+[functions.admin-demo-tickets]
+verify_jwt = true
+
 [functions.public-events]
 verify_jwt = false
 
