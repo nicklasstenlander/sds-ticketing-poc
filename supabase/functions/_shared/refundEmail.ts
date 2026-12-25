@@ -29,16 +29,19 @@ export interface RefundEmailDecisionInput {
   totalOre: number | null
   archivedReason: string | null
   buyerEmail: string | null
+  /** orders.buyer_erased_at är satt (docs/gallring.md). */
+  buyerErased: boolean
 }
 
-/** Alla fem villkor måste gälla. Delåterbetalning, redan avbokad order,
- * gratisorder, testorder och saknad e-post ger inget mejl. */
+/** Alla sex villkor måste gälla. Delåterbetalning, redan avbokad order,
+ * gratisorder, testorder, saknad e-post och raderad köpare ger inget mejl. */
 export function shouldSendRefundEmail(input: RefundEmailDecisionInput): boolean {
   return (
     input.fullRefund &&
     input.cancelled &&
     (input.totalOre ?? 0) > 0 &&
     input.archivedReason !== 'test' &&
+    !input.buyerErased &&
     typeof input.buyerEmail === 'string' &&
     input.buyerEmail.trim() !== ''
   )
@@ -173,7 +176,7 @@ export async function attemptRefundEmail(params: {
   try {
     const { data, error } = await supabase
       .from('orders')
-      .select('buyer_name, buyer_email, total_ore, archived_reason, events(title, starts_at, organizers(name, contact_email))')
+      .select('buyer_name, buyer_email, buyer_erased_at, total_ore, archived_reason, events(title, starts_at, organizers(name, contact_email))')
       .eq('id', orderId)
       .maybeSingle()
     if (error) throw new Error(`Kunde inte läsa order ${orderId} för återbetalningsmejl: ${error.message}`)
@@ -182,6 +185,7 @@ export async function attemptRefundEmail(params: {
     const row = data as unknown as {
       buyer_name: string
       buyer_email: string | null
+      buyer_erased_at: string | null
       total_ore: number | null
       archived_reason: string | null
       events: { title: string; starts_at: string; organizers: { name: string; contact_email: string | null } | null } | null
@@ -194,6 +198,7 @@ export async function attemptRefundEmail(params: {
         totalOre: row.total_ore,
         archivedReason: row.archived_reason,
         buyerEmail: row.buyer_email,
+        buyerErased: Boolean(row.buyer_erased_at),
       })
     ) {
       return { sent: false, reason: 'conditions_not_met' }

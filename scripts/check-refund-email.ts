@@ -23,7 +23,7 @@ function assertTrue(actual: unknown, label: string) {
 
 // === 1. Villkor (shouldSendRefundEmail) ===
 
-const base = { fullRefund: true, cancelled: true, totalOre: 108000, archivedReason: null, buyerEmail: 'a@example.com' }
+const base = { fullRefund: true, cancelled: true, totalOre: 108000, archivedReason: null, buyerEmail: 'a@example.com', buyerErased: false }
 assertEqual(shouldSendRefundEmail(base), true, 'Full återbetalning, avbokad nu, betald, riktig order, e-post finns -> mejl')
 assertEqual(shouldSendRefundEmail({ ...base, fullRefund: false }), false, 'Delåterbetalning -> inget mejl')
 assertEqual(shouldSendRefundEmail({ ...base, cancelled: false }), false, 'Redan avbokad / omlevererat event (cancelled=false) -> inget mejl')
@@ -32,6 +32,7 @@ assertEqual(shouldSendRefundEmail({ ...base, totalOre: null }), false, 'total_or
 assertEqual(shouldSendRefundEmail({ ...base, archivedReason: 'test' }), false, "archived_reason='test' -> inget mejl")
 assertEqual(shouldSendRefundEmail({ ...base, archivedReason: 'hidden' }), true, "archived_reason='hidden' är inte en testorder -> mejl")
 assertEqual(shouldSendRefundEmail({ ...base, buyerEmail: null }), false, 'Saknad e-post (null) -> inget mejl')
+assertEqual(shouldSendRefundEmail({ ...base, buyerErased: true }), false, 'Raderad köpare -> inget mejl')
 assertEqual(shouldSendRefundEmail({ ...base, buyerEmail: '  ' }), false, 'Tom e-post -> inget mejl')
 
 // === 2. Belopp och mall ===

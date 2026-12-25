@@ -29,6 +29,7 @@ import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { resolveOrganizer } from '../_shared/organizerAuth.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
+import { presentBuyer } from '../_shared/buyerErased.ts'
 import { toIso8601Seconds } from '../_shared/time.ts'
 import { stripeAccountForLinks, stripePaymentUrl } from '../_shared/stripeLinks.ts'
 
@@ -103,7 +104,7 @@ Deno.serve(async (req: Request) => {
   const { data: orders, error: ordersError } = await supabase
     .from('orders')
     .select(
-      'id, buyer_name, buyer_email, status, created_at, paid_at, total_ore, price_ore, qty, discount_amount_ore, stripe_payment_intent_id, confirmation_email_sent_at, archived_at, archived_by, archived_reason, terms_version, split_from_order_id, order_items(qty, unit_price_ore, vat_rate, ticket_types(name))',
+      'id, buyer_name, buyer_email, buyer_erased_at, status, created_at, paid_at, total_ore, price_ore, qty, discount_amount_ore, stripe_payment_intent_id, confirmation_email_sent_at, archived_at, archived_by, archived_reason, terms_version, split_from_order_id, order_items(qty, unit_price_ore, vat_rate, ticket_types(name))',
     )
     .eq('event_id', eventId)
     .is('demo_kind', null)
@@ -146,7 +147,7 @@ Deno.serve(async (req: Request) => {
   // fallback-mönster som export-sales/EventsPage.tsx använder på andra
   // håll i kodbasen).
   const formattedOrders = (orders ?? []).map((o) => {
-    const { order_items, price_ore, qty, ...rest } = o
+    const { order_items, price_ore, qty, buyer_erased_at: _buyerErasedAt, ...rest } = o
     const items = ((order_items as unknown as OrderItemRow[] | null) ?? []).map((i) => ({
       name: i.ticket_types?.name ?? null,
       qty: i.qty,
@@ -156,6 +157,7 @@ Deno.serve(async (req: Request) => {
     const itemQty = items.reduce((sum, i) => sum + i.qty, 0)
     return {
       ...rest,
+      ...presentBuyer(o),
       created_at: toIso8601Seconds(o.created_at),
       paid_at: toIso8601Seconds(o.paid_at),
       archived_at: toIso8601Seconds(o.archived_at),

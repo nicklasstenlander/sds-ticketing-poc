@@ -36,6 +36,7 @@ import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { resolveOrganizer } from '../_shared/organizerAuth.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { attemptConfirmationEmail } from '../_shared/attemptConfirmationEmail.ts'
+import { buyerErasedResponse } from '../_shared/buyerErased.ts'
 import { isSingleValidEmail } from './emailValidation.ts'
 // @deno-types="npm:@types/qrcode@1"
 import QRCode from 'npm:qrcode@1.5.3'
@@ -87,7 +88,7 @@ Deno.serve(async (req: Request) => {
   const { data: order, error: orderError } = await supabase
     .from('orders')
     .select(
-      'id, buyer_name, buyer_email, status, paid_at, total_ore, discount_amount_ore, archived_at, event_id, events!inner(organizer_id, title, venue, starts_at)',
+      'id, buyer_name, buyer_email, status, paid_at, total_ore, discount_amount_ore, archived_at, buyer_erased_at, event_id, events!inner(organizer_id, title, venue, starts_at)',
     )
     .eq('id', orderId)
     .maybeSingle()
@@ -101,6 +102,7 @@ Deno.serve(async (req: Request) => {
   if (!order || !event || event.organizer_id !== auth.organizerId || order.status !== 'paid' || order.archived_at) {
     return jsonResponse({ error: 'Ordern hittades inte.' }, 404)
   }
+  if (order.buyer_erased_at) return buyerErasedResponse('Biljetterna går inte att skicka igen.')
 
   const { data: organizerRow, error: organizerRowError } = await supabase
     .from('organizers')

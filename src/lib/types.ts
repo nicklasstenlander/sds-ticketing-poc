@@ -96,6 +96,9 @@ export interface AdminOrderRow {
   id: string
   buyer_name: string
   buyer_email: string
+  // Köparens uppgifter är gallrade (docs/gallring.md): namnet är 'Raderad',
+  // adressen tom, och inget mejl kan skickas.
+  buyer_erased?: boolean
   status: 'pending' | 'paid' | 'expired' | 'cancelled'
   created_at: string
   // Beräknat server-sidan (order_items-summan, med fallback till de
@@ -217,6 +220,9 @@ export interface RecentOrderRow {
   id: string
   buyer_name: string
   buyer_email: string
+  // Köparens uppgifter är gallrade (docs/gallring.md): namnet är 'Raderad',
+  // adressen tom, och inget mejl kan skickas.
+  buyer_erased?: boolean
   status: OrderStatus
   created_at: string
   paid_at: string | null

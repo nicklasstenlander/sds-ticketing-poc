@@ -475,6 +475,7 @@ function toOrderDetail(order: AdminOrderRow, event: EventRow): RecentOrderRow {
     id: order.id,
     buyer_name: order.buyer_name,
     buyer_email: order.buyer_email,
+    buyer_erased: order.buyer_erased,
     status: order.status,
     created_at: order.created_at,
     paid_at: order.paid_at ?? null,
@@ -806,13 +807,19 @@ function OrdersSection({
                               </div>
                             ) : (
                               <div className="flex gap-3 whitespace-nowrap">
-                                <button type="button" onClick={() => openResend(order)} className="text-xs underline">
-                                  Skicka biljetter igen
-                                </button>
-                                <button type="button" onClick={() => setMoveOrder(order)} className="text-xs underline">
-                                  Flytta
-                                </button>
-                                {tickets.filter((t) => t.order_id === order.id && t.status !== 'void').length > 1 && (
+                                {/* Utan köparuppgifter går det inte att mejla
+                                    nya biljetter (docs/gallring.md). */}
+                                {!order.buyer_erased && (
+                                  <>
+                                    <button type="button" onClick={() => openResend(order)} className="text-xs underline">
+                                      Skicka biljetter igen
+                                    </button>
+                                    <button type="button" onClick={() => setMoveOrder(order)} className="text-xs underline">
+                                      Flytta
+                                    </button>
+                                  </>
+                                )}
+                                {!order.buyer_erased && tickets.filter((t) => t.order_id === order.id && t.status !== 'void').length > 1 && (
                                   <button type="button" onClick={() => setSplitOrder(order)} className="text-xs underline">
                                     Dela
                                   </button>
