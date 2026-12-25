@@ -59,7 +59,7 @@ migration bekräftas körd.
 | `20261222174433_organizers_column_privileges.sql` | 2026-12-22 ⁴ |
 | `20261224075557_event_category_city.sql` | 2026-12-24 |
 | `20261225161520_demo_tickets.sql` | 2026-12-25 |
-| `20261225180000_purge_personal_data.sql` | |
+| `20261225180000_purge_personal_data.sql` | 2026-12-25 |
 
 ¹ Körd med `supabase db query --linked -f <fil>` (inte SQL Editor),
 PR #4. Verifierad samma dag: `cron.job` har en rad
