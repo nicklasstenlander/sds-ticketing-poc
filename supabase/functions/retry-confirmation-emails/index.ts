@@ -122,6 +122,7 @@ Deno.serve(async (req: Request) => {
     .eq('status', 'paid')
     .is('confirmation_email_sent_at', null)
     .is('archived_at', null)
+    .is('buyer_erased_at', null)
     .lt('paid_at', cutoff)
     // Incident 2026-10-13: ÖVRE åldersgräns - utan den plockar sweepen
     // upp VARJE gammal order utan confirmation_email_sent_at, oavsett

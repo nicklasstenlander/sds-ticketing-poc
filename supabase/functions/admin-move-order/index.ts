@@ -26,6 +26,7 @@ import { resolveOrganizer } from '../_shared/organizerAuth.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { generateTicketCode } from '../_shared/base32.ts'
 import { attemptConfirmationEmail } from '../_shared/attemptConfirmationEmail.ts'
+import { buyerErasedResponse } from '../_shared/buyerErased.ts'
 // @deno-types="npm:@types/qrcode@1"
 import QRCode from 'npm:qrcode@1.5.3'
 
@@ -84,7 +85,7 @@ Deno.serve(async (req: Request) => {
   // koder som behövs och för att svara 404 tidigt.
   const { data: items, error: itemsError } = await supabase
     .from('order_items')
-    .select('qty, orders!inner(id, status, archived_at, events!inner(organizer_id))')
+    .select('qty, orders!inner(id, status, archived_at, buyer_erased_at, events!inner(organizer_id))')
     .eq('order_id', orderId)
   if (itemsError) {
     return jsonResponse({ error: `Databasfel: ${itemsError.message}` }, 500)
@@ -95,6 +96,7 @@ Deno.serve(async (req: Request) => {
   if (!first || !firstOrder || !firstEvent || firstEvent.organizer_id !== auth.organizerId || firstOrder.status !== 'paid' || firstOrder.archived_at) {
     return jsonResponse({ error: 'Ordern hittades inte.' }, 404)
   }
+  if (firstOrder.buyer_erased_at) return buyerErasedResponse('Ordern går inte att flytta.')
   const totalQty = (items ?? []).reduce((sum, item) => sum + item.qty, 0)
   const ticketCodes = Array.from({ length: totalQty }, () => generateTicketCode())
 

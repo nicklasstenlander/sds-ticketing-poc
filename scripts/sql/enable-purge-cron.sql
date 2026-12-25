@@ -1,0 +1,11 @@
+-- Slår på den nattliga gallringen (docs/gallring.md). Körs för hand, först
+-- när en provkörning och den första riktiga körningen är godkända.
+--
+-- 02:47 UTC, alltså 03:47 eller 04:47 svensk tid. Inget annat körs då:
+-- release-expired-orders går på jämna femminutare, retry-confirmation-emails
+-- på jämna tiominutare, purge-scanner-connect-failures minut 23 och
+-- Supabase säkerhetskopia omkring 22:30 UTC.
+--
+-- Samma namn ersätter jobbet, så skriptet kan köras igen.
+-- Stänga av: select cron.unschedule('purge-personal-data');
+select cron.schedule('purge-personal-data', '47 2 * * *', 'select purge_personal_data(false)');

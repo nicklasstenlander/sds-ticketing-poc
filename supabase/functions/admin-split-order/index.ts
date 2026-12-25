@@ -34,6 +34,7 @@ import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { generateTicketCode } from '../_shared/base32.ts'
 import { isSingleValidEmail } from './emailValidation.ts'
 import { checkFreeTicketLimit, type FreeTicketLine } from '../_shared/freeTicketLimit.ts'
+import { buyerErasedResponse } from '../_shared/buyerErased.ts'
 import { sendOrderTickets } from '../_shared/sendOrderTickets.ts'
 
 interface SplitBody {
@@ -131,7 +132,7 @@ Deno.serve(async (req: Request) => {
   // BÅDA ordrarna som blir resultatet.
   const { data: order, error: orderError } = await supabase
     .from('orders')
-    .select('id, status, archived_at, discount_amount_ore, events!inner(organizer_id)')
+    .select('id, status, archived_at, buyer_erased_at, discount_amount_ore, events!inner(organizer_id)')
     .eq('id', orderId)
     .maybeSingle()
   if (orderError) {
@@ -141,6 +142,7 @@ Deno.serve(async (req: Request) => {
   if (!order || !orderEvent || orderEvent.organizer_id !== auth.organizerId || order.status !== 'paid' || order.archived_at) {
     return jsonResponse({ error: 'Ordern hittades inte.' }, 404)
   }
+  if (order.buyer_erased_at) return buyerErasedResponse('Ordern går inte att dela.')
 
   // Priset VID KÖPET (order_items), inte biljettypens nuvarande pris - det
   // kan ha ändrats sedan dess, och då skulle en gratisbiljett kunna räknas
