@@ -5,6 +5,8 @@
 // Erbjudandet reserverar ingen plats - mejlet säger det tydligt ("först
 // till kvarn"), så att ingen tror att de har en biljett.
 
+import { sendWithReplyTo } from './replyTo.ts'
+
 export interface WaitlistOfferInput {
   name: string
   eventTitle: string
@@ -70,19 +72,21 @@ export function buildWaitlistOfferEmail(input: WaitlistOfferInput): { subject: s
   return { subject, html, text }
 }
 
-export async function sendWaitlistOffer(to: string, input: WaitlistOfferInput): Promise<void> {
+export async function sendWaitlistOffer(to: string, input: WaitlistOfferInput, replyTo: string | null): Promise<void> {
   const resendApiKey = Deno.env.get('RESEND_API_KEY')
   const resendFrom = Deno.env.get('RESEND_FROM') ?? 'biljett@resend.dev'
   if (!resendApiKey) {
     throw new Error('RESEND_API_KEY saknas')
   }
   const { subject, html, text } = buildWaitlistOfferEmail(input)
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: resendFrom, to, subject, html, text }),
-    signal: AbortSignal.timeout(8000),
-  })
+  const response = await sendWithReplyTo(replyTo, (replyToField) =>
+    fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: resendFrom, to, ...replyToField, subject, html, text }),
+      signal: AbortSignal.timeout(8000),
+    }),
+  )
   if (!response.ok) {
     // Bara statuskoden - Resends svarstext kan eka e-postadressen.
     throw new Error(`Resend svarade ${response.status}`)

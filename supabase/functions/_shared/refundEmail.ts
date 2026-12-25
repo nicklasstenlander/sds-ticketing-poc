@@ -16,6 +16,7 @@
 //     (Stripe skulle då retry:a hela eventet, och eftersom ordern då
 //     redan är avbokad skulle en retry ändå inte skicka något mejl).
 import type { createAdminClient } from './supabaseAdmin.ts'
+import { resolveReplyTo, sendWithReplyTo } from './replyTo.ts'
 import { captureEdgeException } from './sentry.ts'
 import { shortEmailErrorCode } from './emailErrorCode.ts'
 
@@ -123,7 +124,7 @@ export function buildRefundEmail(input: RefundEmailInput): { subject: string; ht
  * (bara statuskoden i meddelandet - Resends svarstext kan eka
  * e-postadressen). Idempotency-Key skyddar mot dubbelutskick om samma
  * uppgift av någon anledning körs två gånger inom 24 h. */
-export async function sendRefundEmail(to: string, input: RefundEmailInput): Promise<string | null> {
+export async function sendRefundEmail(to: string, input: RefundEmailInput, replyTo: string | null): Promise<string | null> {
   const resendApiKey = Deno.env.get('RESEND_API_KEY')
   const resendFrom = Deno.env.get('RESEND_FROM') ?? 'biljett@resend.dev'
   if (!resendApiKey) {
@@ -131,16 +132,20 @@ export async function sendRefundEmail(to: string, input: RefundEmailInput): Prom
     return null
   }
   const { subject, html, text } = buildRefundEmail(input)
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${resendApiKey}`,
-      'Content-Type': 'application/json',
-      'Idempotency-Key': `refund-email/${input.orderId}`,
-    },
-    body: JSON.stringify({ from: resendFrom, to, subject, html, text }),
-    signal: AbortSignal.timeout(8000),
-  })
+  const response = await sendWithReplyTo(replyTo, (replyToField) =>
+    fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        'Content-Type': 'application/json',
+        // Egen nyckel för försöket utan svarsadress: Resend avvisar samma
+        // nyckel med ett annat innehåll.
+        'Idempotency-Key': `refund-email/${input.orderId}${replyTo && !replyToField.reply_to ? '/utan-svarsadress' : ''}`,
+      },
+      body: JSON.stringify({ from: resendFrom, to, ...replyToField, subject, html, text }),
+      signal: AbortSignal.timeout(8000),
+    }),
+  )
   if (!response.ok) {
     console.error('Resend-fel vid återbetalningsmejl (loggas inte till webhook_events):', response.status)
     throw new Error(`Resend svarade ${response.status} - återbetalningsmejlet skickades inte`)
@@ -168,7 +173,7 @@ export async function attemptRefundEmail(params: {
   try {
     const { data, error } = await supabase
       .from('orders')
-      .select('buyer_name, buyer_email, total_ore, archived_reason, events(title, starts_at, organizers(name))')
+      .select('buyer_name, buyer_email, total_ore, archived_reason, events(title, starts_at, organizers(name, contact_email))')
       .eq('id', orderId)
       .maybeSingle()
     if (error) throw new Error(`Kunde inte läsa order ${orderId} för återbetalningsmejl: ${error.message}`)
@@ -179,7 +184,7 @@ export async function attemptRefundEmail(params: {
       buyer_email: string | null
       total_ore: number | null
       archived_reason: string | null
-      events: { title: string; starts_at: string; organizers: { name: string } | null } | null
+      events: { title: string; starts_at: string; organizers: { name: string; contact_email: string | null } | null } | null
     }
 
     if (
@@ -202,7 +207,7 @@ export async function attemptRefundEmail(params: {
       organizerName: row.events.organizers?.name ?? null,
       refundedOre: params.refundedOre,
       orderId,
-    })
+    }, resolveReplyTo(row.events.organizers?.contact_email))
     // Inga personuppgifter i loggraden - bara order-id och belopp.
     console.log('Återbetalningsmejl skickat', orderId, params.refundedOre, 'öre', emailId ?? '(ingen Resend-nyckel)')
     return { sent: true, emailId }

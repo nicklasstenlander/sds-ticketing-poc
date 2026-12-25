@@ -16,7 +16,7 @@ Exempelsvar för varje fall nedan finns i
 ### 1. Anslut
 
 QR-koden i admin innehåller
-`https://biljetter.sollentunadansochscenskola.se/app/skanner/#code=ABCDEFGH`.
+`https://rideau.nu/app/skanner/#code=ABCDEFGH`.
 Läs `code` ur delen efter `#`. Koden kan också skrivas in för hand; servern
 tål bindestreck, mellanslag och gemener och läser O som 0 samt I och L som 1.
 
