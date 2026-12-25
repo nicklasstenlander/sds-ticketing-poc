@@ -43,7 +43,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: organizers, error } = await supabase
     .from('organizers')
-    .select('id, name, slug, contact_email')
+    .select('id, name, slug, contact_email, is_demo')
     .order('name')
 
   if (error) {
@@ -101,6 +101,7 @@ Deno.serve(async (req: Request) => {
       slug: org.slug,
       contact_email: org.contact_email,
       status: hasSignedIn ? 'active' : 'invited',
+      is_demo: org.is_demo,
       event_count: eventCountByOrganizer.get(org.id) ?? 0,
     }
   })

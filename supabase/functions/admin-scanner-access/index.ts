@@ -5,6 +5,10 @@
 // GET  -> { invites: [...], devices: [...] }
 // POST { action: 'create', date_from, date_to | null, max_devices? }
 //        -> 201 { invite, code: "ABCD-EFGH", url }   (koden visas bara här)
+// POST { action: 'create_demo' }               -> 201, samma svar som create
+//        Koden till Apples granskare: gäller tills vidare, kan lösas in i 60
+//        dagar av upp till 50 telefoner. Bara plattformsadmin med en
+//        demoarrangör vald, annars 403. Stängs av som alla andra koder.
 // POST { action: 'revoke_device', device_id, also_invite? } -> { revoked: true }
 //        also_invite: true stänger även av koden telefonen anslöt med
 // POST { action: 'revoke_invite', invite_id }  -> { revoked: true }
@@ -16,6 +20,7 @@
 import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { resolveOrganizer } from '../_shared/organizerAuth.ts'
+import { denyUnlessDemoAdmin } from '../_shared/demoAccess.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
 import { toIso8601Seconds } from '../_shared/time.ts'
 import { formatInviteCode, generateInviteCode, hashInviteCode } from '../_shared/scannerCodes.ts'
@@ -24,6 +29,7 @@ import { computeRedeemUntil, isKeyExpired, isValidDate, stockholmDate } from '..
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DEFAULT_MAX_DEVICES = 5
 const MAX_DEVICES_LIMIT = 50
+const DEMO_REDEEM_MS = 60 * 24 * 3_600_000
 // Avstängda och utgångna telefoner visas en tid, så att arrangören ser vad
 // som hänt, men listan ska inte växa för alltid.
 const ENDED_VISIBLE_MS = 30 * 24 * 3_600_000
@@ -126,36 +132,23 @@ Deno.serve(async (req: Request) => {
       if (!Number.isInteger(maxDevices) || (maxDevices as number) < 1 || (maxDevices as number) > MAX_DEVICES_LIMIT) {
         return jsonResponse({ error: `Antal telefoner måste vara mellan 1 och ${MAX_DEVICES_LIMIT}.` }, 400)
       }
-      const frontendBaseUrl = (Deno.env.get('FRONTEND_BASE_URL') ?? '').replace(/\/+$/, '')
-      if (!frontendBaseUrl) {
-        return jsonResponse({ error: 'FRONTEND_BASE_URL är inte konfigurerad på servern.' }, 500)
-      }
+      return await createInvite({
+        date_from: dateFrom,
+        date_to: dateTo,
+        redeem_until: computeRedeemUntil(dateTo, now).toISOString(),
+        max_devices: maxDevices as number,
+      })
+    }
 
-      const code = generateInviteCode()
-      const { data: invite, error } = await supabase
-        .from('scanner_invites')
-        .insert({
-          organizer_id: organizerId,
-          code_hash: await hashInviteCode(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, code),
-          created_by: userId,
-          date_from: dateFrom,
-          date_to: dateTo,
-          redeem_until: computeRedeemUntil(dateTo, now).toISOString(),
-          max_devices: maxDevices,
-        })
-        .select(INVITE_COLUMNS)
-        .single()
-      if (error) return jsonResponse({ error: `Kunde inte skapa koden: ${error.message}` }, 500)
-
-      return jsonResponse(
-        {
-          invite: { ...presentInvite(invite), connected_devices: 0 },
-          code: formatInviteCode(code),
-          // Koden ligger efter #, så att den aldrig hamnar i en serverlogg.
-          url: `${frontendBaseUrl}/app/skanner/#code=${code}`,
-        },
-        201,
-      )
+    case 'create_demo': {
+      const denied = await denyUnlessDemoAdmin(supabase, auth)
+      if (denied) return denied
+      return await createInvite({
+        date_from: stockholmDate(now),
+        date_to: null,
+        redeem_until: new Date(now.getTime() + DEMO_REDEEM_MS).toISOString(),
+        max_devices: MAX_DEVICES_LIMIT,
+      })
     }
 
     case 'revoke_device':
@@ -193,6 +186,36 @@ Deno.serve(async (req: Request) => {
 
     default:
       return jsonResponse({ error: 'Okänd åtgärd.' }, 400)
+  }
+
+  async function createInvite(fields: { date_from: string; date_to: string | null; redeem_until: string; max_devices: number }) {
+    const frontendBaseUrl = (Deno.env.get('FRONTEND_BASE_URL') ?? '').replace(/\/+$/, '')
+    if (!frontendBaseUrl) {
+      return jsonResponse({ error: 'FRONTEND_BASE_URL är inte konfigurerad på servern.' }, 500)
+    }
+
+    const code = generateInviteCode()
+    const { data: invite, error } = await supabase
+      .from('scanner_invites')
+      .insert({
+        organizer_id: organizerId,
+        code_hash: await hashInviteCode(Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, code),
+        created_by: userId,
+        ...fields,
+      })
+      .select(INVITE_COLUMNS)
+      .single()
+    if (error) return jsonResponse({ error: `Kunde inte skapa koden: ${error.message}` }, 500)
+
+    return jsonResponse(
+      {
+        invite: { ...presentInvite(invite), connected_devices: 0 },
+        code: formatInviteCode(code),
+        // Koden ligger efter #, så att den aldrig hamnar i en serverlogg.
+        url: `${frontendBaseUrl}/app/skanner/#code=${code}`,
+      },
+      201,
+    )
   }
 
   async function revokeOne(table: 'scanner_devices' | 'scanner_invites', id: unknown, notFound: string) {

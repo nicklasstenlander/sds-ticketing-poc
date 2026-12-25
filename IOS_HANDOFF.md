@@ -50,7 +50,8 @@ Skicka `Authorization: Bearer <token>` till `list-events`, `scan-ticket` och
 
 - **`list-events`** ger bara arrangörens föreställningar inom nyckelns dagar.
   Nytt per event: `checkin_open` (bool). Nytt överst:
-  `access: { organizer_name, date_from, date_to }`.
+  `access: { organizer_name, date_from, date_to }`. Hos demoarrangören räknas
+  demobiljetterna in i `sold_count`, så att "1 / 5 incheckade" stämmer.
 - **`scan-ticket`** kräver `event_id`; utan det blir svaret 400. Fel dag ger
   `result: "invalid"`, `reason: "not_today"` och en färdig text i `message`.
   Biljetten checkas inte in. En biljett från en annan arrangör ser ut

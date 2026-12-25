@@ -10,6 +10,8 @@ export default class Stripe {
         const url = new URL('https://checkout.stripe.test/pay')
         url.searchParams.set('order', params.client_reference_id)
         url.searchParams.set('success', params.success_url)
+        // Allt som skickades till Stripe, så att testen kan jämföra versioner.
+        url.searchParams.set('params', JSON.stringify(params))
         return Promise.resolve({ id: `cs_test_${params.client_reference_id}`, url: url.href, expires_at: params.expires_at })
       },
     },

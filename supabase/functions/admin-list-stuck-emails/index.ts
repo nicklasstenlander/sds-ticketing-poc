@@ -47,6 +47,8 @@ Deno.serve(async (req: Request) => {
     )
     .eq('status', 'paid')
     .is('confirmation_email_sent_at', null)
+    // Demobiljetter får aldrig något mejl.
+    .is('demo_kind', null)
     .eq('events.organizer_id', auth.organizerId)
     .order('paid_at', { ascending: true })
 

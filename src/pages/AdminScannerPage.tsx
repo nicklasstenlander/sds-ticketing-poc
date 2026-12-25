@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { Layout } from '../components/Layout'
 import { AdminNav } from '../components/AdminNav'
 import { QrCode } from '../components/QrCode'
+import { DemoPanel } from '../components/DemoPanel'
 import { callFunction } from '../lib/functionsApi'
 import { supabase } from '../lib/supabaseClient'
 import { getActiveOrganizerId, setActiveOrganizerId } from '../lib/organizerContext'
@@ -14,6 +15,7 @@ import type { AdminEventRow } from '../lib/types'
 interface OrganizerSummary {
   id: string
   name: string
+  is_demo?: boolean
 }
 
 interface Invite {
@@ -221,6 +223,12 @@ export function AdminScannerPage() {
     )
     if (choice === 'confirm') await sendRevoke({ ...body, also_invite: true }, device.invite_id)
     if (choice === 'secondary') await sendRevoke(body)
+  }
+
+  // Demokoden visas som alla andra koder, i kortet högst upp.
+  async function createDemoCode() {
+    setCreated(await callFunction<CreatedInvite>('admin-scanner-access', { auth: true, body: { action: 'create_demo' } }))
+    loadAccess()
   }
 
   function handleSwitchOrganizer(id: string) {
@@ -475,6 +483,10 @@ export function AdminScannerPage() {
                 ))}
               </ul>
             </section>
+          )}
+
+          {isPlatformAdmin && organizers?.find((o) => o.id === activeOrgId)?.is_demo && (
+            <DemoPanel onCreateCode={createDemoCode} />
           )}
         </div>
       )}

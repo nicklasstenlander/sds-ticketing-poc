@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- Hit leder tillbaka-länken på Stripes betalsida när köpet görs i
+     Rideau-appen (create-order med client: "app"). Sidan visas i appens
+     betalfönster. Den har med flit inga länkar: från webbens köpsida skulle
+     köparen kunna börja ett andra köp. Den ligger inte under /app/, för de
+     adresserna öppnar appen. -->
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Köpet är inte klart – Rideau</title>
+    <link rel="icon" href="../favicon-32.png" />
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #fafaf8; color: #171717; font: 17px/1.5 system-ui, sans-serif; }
+      main { max-width: 30rem; padding: 32px 24px; }
+      img { width: 160px; height: auto; margin-bottom: 32px; }
+      h1 { font-size: 28px; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 12px; }
+      p { margin: 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="../rideau-logo.svg" alt="Rideau" />
+      <h1>Köpet är inte klart.</h1>
+      <p>Stäng fönstret för att gå tillbaka till appen.</p>
+    </main>
+  </body>
+</html>

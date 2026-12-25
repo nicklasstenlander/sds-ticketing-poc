@@ -45,6 +45,8 @@ interface CreateOrderBody {
   email?: string
   discount_code?: string
   accepted_terms?: boolean
+  // 'app' = köpet görs i Rideau-appen. Påverkar bara cancel_url.
+  client?: string
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -534,7 +536,10 @@ Deno.serve(async (req: Request) => {
         ],
         expires_at: Math.floor(expiresAt.getTime() / 1000),
         success_url: `${frontendBaseUrl}/#/kop/${event.slug}/klar?order=${order.id}`,
-        cancel_url: `${frontendBaseUrl}/#/kop/${event.slug}`,
+        // Appen visar Stripe i ett eget fönster. Tillbaka-länken går då till
+        // en sida som ber köparen stänga fönstret, i stället för till
+        // webbens köpsida där hen skulle kunna börja ett andra köp.
+        cancel_url: body.client === 'app' ? `${frontendBaseUrl}/kop-avbrutet/` : `${frontendBaseUrl}/#/kop/${event.slug}`,
         metadata: {
           order_id: order.id,
           event_id: event.id,

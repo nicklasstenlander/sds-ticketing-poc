@@ -89,8 +89,11 @@ Deno.serve(async (req: Request) => {
 
   const { data: tickets, error: ticketsError } = await supabase
     .from('tickets')
-    .select('id, order_id, ticket_type_id, ticket_code, holder_name, status, checked_in_at, checked_in_by')
+    .select('id, order_id, ticket_type_id, ticket_code, holder_name, status, checked_in_at, checked_in_by, orders!inner(demo_kind)')
     .eq('event_id', eventId)
+    // Demobiljetterna till Apples granskare är ingen försäljning: de syns
+    // bara i admin-demo-tickets.
+    .is('orders.demo_kind', null)
     .order('checked_in_at', { ascending: true, nullsFirst: false })
 
   if (ticketsError) {
@@ -103,6 +106,7 @@ Deno.serve(async (req: Request) => {
       'id, buyer_name, buyer_email, status, created_at, paid_at, total_ore, price_ore, qty, discount_amount_ore, stripe_payment_intent_id, confirmation_email_sent_at, archived_at, archived_by, archived_reason, terms_version, split_from_order_id, order_items(qty, unit_price_ore, vat_rate, ticket_types(name))',
     )
     .eq('event_id', eventId)
+    .is('demo_kind', null)
     .order('created_at', { ascending: false })
 
   if (ordersError) {
@@ -132,7 +136,7 @@ Deno.serve(async (req: Request) => {
     ...t,
     created_at: toIso8601Seconds(t.created_at),
   }))
-  const formattedTickets = (tickets ?? []).map((t) => ({
+  const formattedTickets = (tickets ?? []).map(({ orders: _orders, ...t }) => ({
     ...t,
     checked_in_at: toIso8601Seconds(t.checked_in_at),
   }))
