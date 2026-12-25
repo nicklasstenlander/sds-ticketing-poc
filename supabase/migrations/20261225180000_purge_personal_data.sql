@@ -36,6 +36,28 @@ alter table orders add column buyer_erased_at timestamptz;
 comment on column orders.buyer_erased_at is
   'När köparens namn och e-post ersattes av gallringen (purge_personal_data). Null = uppgifterna finns kvar. Satt = inga mejl till köparen.';
 
+-- split_paid_order kopierar köparen till den nya ordern. Hinner gallringen
+-- emellan edge-funktionens kontroll och delningen ska även den nya ordern
+-- räknas som raderad, annars släpps ett mejl till den påhittade adressen.
+create function mark_erased_buyer_copy()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.buyer_erased_at := now();
+  return new;
+end;
+$$;
+
+revoke all on function mark_erased_buyer_copy() from public, anon, authenticated;
+
+create trigger mark_erased_buyer_copy
+  before insert on orders
+  for each row
+  when (new.buyer_email like '%@raderad.invalid' and new.buyer_erased_at is null)
+  execute function mark_erased_buyer_copy();
+
 -- === 2. Loggen: tid, regel och antal. Aldrig personuppgifter. ===
 
 create table purge_log (

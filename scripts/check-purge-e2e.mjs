@@ -275,6 +275,10 @@ try {
     ok(r.status === 409 && r.body.code === 'buyer_erased' && /^Köparens uppgifter är raderade\. /.test(r.body.error), `${name}${body.to ? ' till en annan adress' : ''}: nekas på svenska`, r)
   }
   ok((await one(`select claim_confirmation_email($1,true) c`, [gone.lastMinute])).c === false, 'databasens spärr nekar också')
+  // Delningen direkt i databasen, som när gallringen hinner före.
+  const raced = (await one(`select * from split_paid_order($1,$2,$3,null)`, [gone.lastMinute, [(await ticketsOf(gone.lastMinute))[0].id], A]))
+  const child = await one(`select buyer_erased_at is not null erased, claim_confirmation_email(id,true) c from orders where id=$1`, [raced.new_order_id])
+  ok(raced.outcome === 'split' && child.erased && !child.c, 'en del av ett raderat köp räknas också som raderad', { raced, child })
   await q(`update orders set paid_at=now()-interval '1 hour', confirmation_email_sent_at=null where id=$1`, [gone.noPaidAt])
   const retry = await call('retry-confirmation-emails', { token: CRON, body: {} })
   const attempts = await one(`select confirmation_email_attempts a, confirmation_email_sent_at s from orders where id=$1`, [gone.noPaidAt])
@@ -343,7 +347,7 @@ try {
   await page.locator('li p', { hasText: 'Raderad' }).first().waitFor()
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportera CSV' }).click()])
   const csv = readFileSync(await download.path(), 'utf8')
-  ok(/^Raderad;;;2;/m.test(csv) && /^Anna;Köpare;anna@example\.com;1;/m.test(csv) && !/invalid/.test(csv), 'webben: köparlistans CSV visar Raderad utan adress', csv)
+  ok(/^Raderad;;;1;/m.test(csv) && /^Anna;Köpare;anna@example\.com;1;/m.test(csv) && !/invalid/.test(csv), 'webben: köparlistans CSV visar Raderad utan adress', csv)
   ok(pageErrors.length === 0, 'webben: inga skriptfel', pageErrors)
 
   // === Nattjobbet och rollbacken ===

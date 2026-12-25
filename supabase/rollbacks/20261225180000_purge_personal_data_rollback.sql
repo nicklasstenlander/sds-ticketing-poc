@@ -47,6 +47,8 @@ grant execute on function claim_confirmation_email(uuid, boolean) to service_rol
 
 drop function purge_personal_data(boolean);
 drop table purge_log;
+drop trigger mark_erased_buyer_copy on orders;
+drop function mark_erased_buyer_copy();
 alter table orders drop column buyer_erased_at;
 
 notify pgrst, 'reload schema';
