@@ -2,7 +2,7 @@
 //
 // Fem demobiljetter för Apples granskare (Rideau 2.0, fas 4): en grupp på
 // tre, en enkel och en som redan är incheckad. Se migrationen
-// 20261225160000_demo_tickets.sql för hur de hålls borta från försäljning,
+// 20261225161520_demo_tickets.sql för hur de hålls borta från försäljning,
 // export, statistik och mejl.
 //
 // GET                          -> { events: [{ id, title, starts_at, tickets: { total, checked_in } }] }

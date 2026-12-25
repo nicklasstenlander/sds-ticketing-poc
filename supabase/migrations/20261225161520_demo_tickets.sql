@@ -18,7 +18,7 @@
 -- funktioner som redan är deployade fungerar oförändrat. Kör migrationen
 -- FÖRE deploy av funktionerna, som filtrerar på demo_kind.
 --
--- Rollback: supabase/rollbacks/20261225160000_demo_tickets_rollback.sql
+-- Rollback: supabase/rollbacks/20261225161520_demo_tickets_rollback.sql
 
 begin;
 

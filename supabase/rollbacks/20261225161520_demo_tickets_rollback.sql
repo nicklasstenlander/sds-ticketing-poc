@@ -1,4 +1,4 @@
--- Rollback för 20261225160000_demo_tickets.sql.
+-- Rollback för 20261225161520_demo_tickets.sql.
 --
 -- Deploya FÖRST tillbaka de gamla versionerna av list-events,
 -- admin-event-tickets, admin-list-stuck-emails och export-sales, som annars
