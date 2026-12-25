@@ -14,8 +14,9 @@ värden ska finnas i 1Password.
 | `STRIPE_CONNECT_WEBHOOK_SECRET` | `stripe-webhook` | Signeringshemlighet för den andra webhook-destinationen "Stripe Connect-onboarding" (Anslutna konton, `account.updated`). `stripe-webhook` provar `STRIPE_WEBHOOK_SECRET` först och faller tillbaka hit. |
 | `PLATFORM_FEE_RATE` | `_shared/platformFee.ts` | Plattformsavgift i percent-läge (t.ex. `0.02` = 2 %), delas av alla arrangörer. Gäller bara när `PLATFORM_FEE_MODE` inte är satt till `flat_per_ticket`. |
 | `RESEND_API_KEY` | mail-utskick (bekräftelse, admin-inbjudan, m.fl.) | API-nyckel till Resend. |
-| `RESEND_FROM` | samma | Avsändaradress för utgående mail. |
-| `FRONTEND_BASE_URL` | `create-order`, `public-apply-organizer`, `admin-invite-member` | Basen för länkar som skickas i mail/redirects (t.ex. tillbaka till köpsidan). |
+| `RESEND_FROM` | samma | Avsändaradress för utgående mail. Blir `Rideau <biljetter@rideau.nu>` när domänen är verifierad i Resend, se `docs/domain.md`. |
+| `SUPPORT_REPLY_TO_EMAIL` | `_shared/replyTo.ts` (biljettmejl, återbetalning, väntelista), `admin-reject-application` | Svarsadress när arrangören saknar `contact_email`. Visas också i biljettens PDF. Saknas den, eller är den ogiltig, skickas mejlet utan svarsadress (`admin-reject-application` använder då `RESEND_FROM`). Blir `info@rideau.nu` när adressen tar emot mejl. |
+| `FRONTEND_BASE_URL` | `create-order`, `public-apply-organizer`, `admin-invite-member` | Basen för länkar som skickas i mail/redirects (t.ex. tillbaka till köpsidan). Blir `https://rideau.nu`, se `docs/domain.md`. |
 | `APP_LINKS_ENABLED` | `_shared/appLinks.ts` (alla funktioner som skickar biljettmejl) | Valfri. `true` visar knappen "Visa i Rideau-appen" i biljettmejlen. Allt annat, eller ingen secret, är avstängt. Sätts först när appen finns i App Store. |
 | `APPLICATION_NOTIFY_EMAIL` | `public-apply-organizer` | Valfri. Mottagare av notismejlet när någon skickar en arrangörsansökan från Kontakt-sidan. Utan secret används nicklas.stenlander@me.com. |
 | `CRON_SECRET` | `release-expired-orders` | Delas med GitHub Actions-schemat (`release-expired-orders.yml`) som auktorisering för cron-anropet. |
@@ -35,11 +36,9 @@ SDK:t sätter `user.ip_address` till `null`. Sentry kan ändå spara IP och `use
 en egen nyckel i tabellen `scanner_devices`, se `_shared/scannerAuth.ts`. Sätt
 den inte igen.
 
-**Satt men inte verifierad i det här repot:** `SUPPORT_REPLY_TO_EMAIL`
-(valfri — `admin-reject-application` faller tillbaka på `RESEND_FROM` om
-den saknas) och `SIE_ACCOUNT_RECEIVABLE`, `SIE_ACCOUNT_VAT_6/_12/_25`
-(valfria — `export-sales` har egna defaultkonton om de saknas). Inga av
-dessa fanns i secrets-listan vid backuptillfället.
+**Satta men inte verifierade i det här repot:** `SIE_ACCOUNT_RECEIVABLE`
+och `SIE_ACCOUNT_VAT_6/_12/_25` (valfria — `export-sales` har egna
+defaultkonton om de saknas). Inga av dessa fanns i secrets-listan vid backuptillfället.
 
 **Supabase-hanterade (sätts aldrig manuellt):** `SUPABASE_URL`,
 `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL`,

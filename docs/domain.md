@@ -1,148 +1,117 @@
-# Egen domän: biljetter.sollentunadansochscenskola.se
+# Rideaus adress: rideau.nu
 
-Frontendens produktionsadress är på väg att bytas från GitHub Pages
-standardadress (`https://nicklasstenlander.github.io/sds-ticketing-poc/`)
-till en egen subdomän. Detta dokument är den samlade sanningen för hur
-det är/ska vara kopplat, så att en framtida session (eller Nicklas om det
-gått ett tag) slipper gissa.
+`https://rideau.nu` är Rideaus adress. Den gamla,
+`https://biljetter.sollentunadansochscenskola.se`, skickar vidare dit från
+ett eget litet repo, `rideau-gamla-adressen`. Länkar i gamla mejl, QR-koder,
+inbäddningar och skyltar ska alltid fortsätta fungera.
 
-**Status när detta skrevs (2026-10-04):** koden är förberedd (`vite.config.ts`
-har `base: './'`, `public/CNAME` finns i repot) men **domänen är INTE
-driftsatt än** - DNS är inte verifierad, GitHub Pages "Custom domain" är
-inte bekräftad, och `FRONTEND_BASE_URL`/Supabase Auth-inställningarna
-pekar fortfarande på den gamla github.io-adressen tills vidare steg körs
-(se "Att göra" nedan). Uppdatera det här stycket när läget ändras.
+**Status 2026-12-25:** koden är förberedd, men bytet är inte gjort. Uppdatera
+det här stycket när det är klart.
 
-## Varför `base: './'`
+## Så hänger det ihop
 
-`vite.config.ts` byggde tidigare med `base: '/sds-ticketing-poc/'`
-(rotrelativ, hårdkodat repo-namn) - fungerade bara på
-`github.io/sds-ticketing-poc/`, hade gått sönder på en egen domäns rot.
-Nu `base: './'` (relativ): samma `dist/`-bygge fungerar oförändrat både
-under `/sds-ticketing-poc/` OCH i roten av `biljetter.sollentuna...se/`,
-utan att vite.config.ts någonsin behöver ändras igen vid ett domänbyte.
-Verifierat genom att servera samma `dist/` på båda sätten lokalt och
-bekräfta att `index.html`, alla assets (JS/CSS/ikoner/logotyp) och
-`embed.js` svarar 200 i båda fallen (2026-10-04).
+| Del | Var | Värde |
+|---|---|---|
+| DNS | Loopia | `rideau.nu` har GitHubs fyra A- och fyra AAAA-poster. `www` är CNAME till `nicklasstenlander.github.io.` |
+| Webben | Settings → Pages i `sds-ticketing-poc` | Custom domain `rideau.nu`, Enforce HTTPS |
+| Gamla adressen | Settings → Pages i `rideau-gamla-adressen` | Custom domain `biljetter.sollentunadansochscenskola.se`, Enforce HTTPS. DNS-posten är oförändrad |
+| Länkar från servern | Supabase-secret `FRONTEND_BASE_URL` | `https://rideau.nu` |
+| Inloggning | Supabase → Authentication → URL Configuration | Se nedan |
+| Köpvillkor | `organizers.terms_url` för SDS | `https://rideau.nu/#/villkor/sds` |
+| Avsändare | Supabase-secret `RESEND_FROM` | `Rideau <biljetter@rideau.nu>` |
+| Svarsadress | `organizers.contact_email`, annars secreten `SUPPORT_REPLY_TO_EMAIL` | Se `_shared/replyTo.ts` |
 
-**En sak att komma ihåg om du någonsin bygger en ABSOLUT URL i
-frontend-koden:** `import.meta.env.BASE_URL` är nu bara strängen `"./"`,
-inte en rotrelativ sökväg - `window.location.origin + BASE_URL` ger en
-trasig URL. Använd istället `new URL('vägen', window.location.href).href`
-(se `src/pages/AdminEmbedPage.tsx`, `embedScriptUrl()`) - webbläsarens
-egna URL-upplösning, fungerar oavsett bas. Vanliga `<img src>`/
-`<script src>`-attribut behöver INTE denna omväg - webbläsaren löser upp
-relativa `src`/`href`-attribut på egen hand.
+**Domänen sätts i Settings → Pages, inte i en fil.** GitHub bryr sig inte om
+filen `CNAME` när sidan publiceras med ett eget Actions-flöde, som här
+([GitHubs dokumentation](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)).
+`public/CNAME` är därför borttagen.
 
-## 1. DNS (görs av Nicklas hos sin DNS-leverantör)
+**GitHub Pages har en domän per repo.** Så fort Rideau får `rideau.nu` slutar
+den gamla adressen att svara, tills `rideau-gamla-adressen` har tagit över den.
 
-`biljetter.sollentunadansochscenskola.se` är en SUBDOMÄN (inte apex), så
-det ska vara en **CNAME-post**, inte A-poster:
+`www.rideau.nu` skickas till `rideau.nu` av GitHub, när båda DNS-posterna finns.
 
-```
-Typ:   CNAME
-Namn:  biljetter
-Värde: nicklasstenlander.github.io.
-TTL:   valfri (t.ex. 3600)
-```
+## Koden är oberoende av adressen
 
-(Om DNS-leverantören kräver fullt kvalificerat namn i "Namn"-fältet:
-`biljetter.sollentunadansochscenskola.se.`)
+`vite.config.ts` har `base: './'`, så samma bygge fungerar på vilken domän som
+helst. Bygger du en absolut adress i frontend: använd
+`new URL('vägen', window.location.href).href`, inte
+`window.location.origin + import.meta.env.BASE_URL`. `BASE_URL` är bara `"./"`.
+Se `embedScriptUrl()` i `src/pages/AdminEmbedPage.tsx`. Vanliga `src` och
+`href` löser webbläsaren själv.
 
-DNS-propagering kan ta allt från minuter till några timmar. Kontrollera
-med t.ex. `dig biljetter.sollentunadansochscenskola.se CNAME`.
+På servern byggs alla länkar av `FRONTEND_BASE_URL`. Hårdkoda aldrig adressen.
+Undantag: `<link rel="canonical">` i `index.html`.
 
-## 2. GitHub Pages (Settings → Pages i repot)
+## Ordning vid bytet
 
-`public/CNAME` i repot innehåller redan `biljetter.sollentunadansochscenskola.se`
-och kopieras rakt av till `dist/CNAME` vid varje bygge - GitHub Pages
-läser av den filen automatiskt vid deploy och fyller i fältet "Custom
-domain" i repots Pages-inställningar åt dig. Du behöver bara:
+1. **GitHub:** kontots Settings → Pages → Add a domain → `rideau.nu`. Lägg
+   TXT-posten hos Loopia och verifiera, innan webbposterna ändras.
+2. **Mejl:** Resends poster, DMARC och `info@rideau.nu` hos Loopia.
+3. **Svarsadressen:** sätt SDS `contact_email` (SQL nedan) och deploya sedan:
+   ```bash
+   for f in stripe-webhook retry-confirmation-emails; do
+     supabase functions deploy $f --no-verify-jwt --use-api --project-ref oyqgxnmwojjjpoubdlfa
+   done
+   for f in admin-resend-tickets admin-move-order admin-split-order admin-waitlist; do
+     supabase functions deploy $f --use-api --project-ref oyqgxnmwojjjpoubdlfa
+   done
+   ```
+4. **Supabase Auth, Redirect URLs:** lägg till `https://rideau.nu/**` och
+   `https://rideau.nu/#/admin/valkommen`. Behåll de gamla. (`/*` räcker inte:
+   en ensam `*` matchar inte `/`.)
+5. **Loopia, webben:** byt ut A-posterna, lägg till AAAA och `www`. Vänta tills
+   de syns.
+6. **Merge**, och sätt Custom domain till `rideau.nu` i `sds-ticketing-poc`.
+7. **Direkt efter:** sätt Custom domain i `rideau-gamla-adressen` till
+   `biljetter.sollentunadansochscenskola.se`.
+8. Vänta på certifikaten och slå på Enforce HTTPS i båda. Det kan ta ett dygn.
+9. Prova `https://rideau.nu/#/evenemang` och logga in i admin. **Först därefter:**
+   skriv upp de gamla värdena, och ändra `FRONTEND_BASE_URL`, `terms_url` och
+   Site URL (`https://rideau.nu`).
+   ```bash
+   supabase secrets set FRONTEND_BASE_URL=https://rideau.nu --project-ref oyqgxnmwojjjpoubdlfa
+   ```
+10. När Resend visar `rideau.nu` som verifierad: ändra `RESEND_FROM`. Ta inte
+    bort den gamla domänen i Resend, för Supabase Auth skickar från den.
 
-1. Vänta tills DNS (steg 1) har propagerat.
-2. Pusha/deploya detta (efter Nicklas godkännande, som vanligt).
-3. Öppna repots **Settings → Pages** och bekräfta att "Custom domain"
-   visar `biljetter.sollentunadansochscenskola.se` med en grön bock (DNS
-   verifierad) - annars visas en felbanner med vad som är fel.
-4. Så fort DNS är verifierad erbjuder GitHub ett certifikat automatiskt
-   (Let's Encrypt) - kan ta upp till ett dygn första gången. Kryssa i
-   **"Enforce HTTPS"** så fort den rutan går att kryssa i.
+Secrets slår igenom direkt, utan ny deploy.
 
-**Den gamla adressen** (`nicklasstenlander.github.io/sds-ticketing-poc/`)
-fortsätter normalt att fungera som projektsidans standardadress även
-efter att en egen domän lagts till - inget behöver stängas av, men den
-är inte längre den adress som delas ut/länkas till i produktion.
+`info@rideau.nu` får synas (kontaktsidan, `SALES_EMAIL` i
+`src/pages/ContactPage.tsx`) och användas (`SUPPORT_REPLY_TO_EMAIL`) först när
+Nicklas har bekräftat att adressen tar emot mejl.
 
-## 3. Supabase Auth (Dashboard → Authentication → URL Configuration)
+SQL, körs i SQL Editor:
 
-Supabase Auth har en allow-list för vilka adresser `redirectTo` (används
-av `admin-invite-member` och organizer-skapandet i `_shared/
-createOrganizer.ts`, båda mot `/#/admin/valkommen`) får peka på. Lägg
-till den nya domänen UTAN att ta bort den gamla förrän du bekräftat att
-allt fungerar:
-
-- **Site URL:** `https://biljetter.sollentunadansochscenskola.se`
-- **Redirect URLs** (lägg till, ta inte bort den gamla direkt):
-  `https://biljetter.sollentunadansochscenskola.se/*`
-
-(`*`-wildcarden behövs eftersom HashRouter lägger allt efter domänen i
-`#/...`-fragmentet, som Supabase ändå aldrig ser server-side - men
-Supabase URL-matchning kräver ändå ett exakt eller wildcard-mönster på
-sökvägsdelen.)
-
-## 4. `FRONTEND_BASE_URL` (Supabase secret - körs av Nicklas, INTE av Claude)
-
-Används av `create-order`, `admin-invite-member`, `admin-connect-stripe`,
-`public-apply-organizer` och `_shared/createOrganizer.ts` (alla stripper
-redan ett eventuellt avslutande snedstreck själva - värdet funkar med
-eller utan). Körs av Nicklas när DNS+Pages+Auth (steg 1-3) är bekräftat
-klara:
-
-```bash
-supabase secrets set FRONTEND_BASE_URL=https://biljetter.sollentunadansochscenskola.se --project-ref oyqgxnmwojjjpoubdlfa
+```sql
+-- Steg 3
+update organizers set contact_email = 'info@sollentunadansochscenskola.se' where slug = 'sds';
+-- Steg 9
+update organizers set terms_url = 'https://rideau.nu/#/villkor/sds' where slug = 'sds';
 ```
 
-Detta är INTE en hemlighet i sig (bara webbplatsens publika adress), men
-sätts ändå som secret eftersom det bara läses server-side i Edge
-Functions - se README.md avsnitt 8.
+`orders.terms_url` på gamla ordrar ändras aldrig. Den visar vad kunden godkände.
 
-**Secrets kräver ingen omdeploy** av funktionerna - en ny `secrets set`
-slår igenom på nästa anrop direkt.
+## Återställning
 
-## Ordning (för att undvika stopp/trasiga länkar under bytet)
+Gör stegen i den här ordningen. Inget av dem tar bort data.
 
-1. DNS (steg 1) - kan göras när som helst, ingen påverkan förrän Pages
-   faktiskt pekas dit.
-2. Pusha koden i detta repo (`base: './'` + `public/CNAME`) - den gamla
-   github.io-adressen fortsätter fungera precis som innan under tiden.
-3. Bekräfta grön bock + HTTPS i GitHub Pages-inställningarna (steg 2).
-4. Lägg till (inte ta bort) den nya domänen i Supabase Auth (steg 3).
-5. Öppna `https://biljetter.sollentunadansochscenskola.se/#/evenemang`
-   och `/#/admin` manuellt, bekräfta att sidan laddar och att inloggning
-   fungerar - INNAN du ändrar `FRONTEND_BASE_URL`.
-6. Sätt `FRONTEND_BASE_URL` (steg 4) sist - det är det som faktiskt
-   styr vilka länkar Stripe Checkout/inbjudningsmail/
-   arrangörsansökningar pekar på.
-7. Testa ett riktigt flöde (Stripe Checkout cancel/success-länk, en
-   admin-inbjudan) mot den nya domänen innan du uppdaterar några externa
-   länkar (Squarespace-knappen, e-postmallar, etc.) till den.
+1. **Länkarna från servern:**
+   ```bash
+   supabase secrets set FRONTEND_BASE_URL=https://biljetter.sollentunadansochscenskola.se --project-ref oyqgxnmwojjjpoubdlfa
+   ```
+   ```sql
+   update organizers set terms_url = 'https://biljetter.sollentunadansochscenskola.se/#/villkor/sds' where slug = 'sds';
+   ```
+2. **Supabase Auth:** Site URL tillbaka till
+   `https://biljetter.sollentunadansochscenskola.se`. Låt `rideau.nu` stå kvar i
+   Redirect URLs.
+3. **Avsändaren:** `RESEND_FROM` tillbaka till det uppskrivna gamla värdet.
+4. **Webben:** ta bort Custom domain i `rideau-gamla-adressen`. Sätt den direkt
+   därefter till `biljetter.sollentunadansochscenskola.se` i
+   `sds-ticketing-poc`. Nu slutar `rideau.nu` att svara, även länkar som redan
+   skickats dit. Gör därför hellre bara steg 1–3 om webben i sig fungerar.
+5. **DNS** behöver inte ändras. Domänen är verifierad hos GitHub, så ingen
+   annan kan ta den.
 
-## Återställning (om något går fel)
-
-Ingenting i detta byte är destruktivt eller svårt att backa:
-
-- **DNS:** ta bort CNAME-posten hos DNS-leverantören - den gamla
-  github.io-adressen påverkas inte.
-- **GitHub Pages:** ta bort värdet i fältet "Custom domain" i repots
-  Settings → Pages (eller ta bort `public/CNAME` i en ny commit och
-  pusha) - Pages faller tillbaka till standardadressen.
-- **Supabase Auth:** ta bort den nya domänen ur Redirect URLs/Site URL,
-  låt den gamla github.io-adressen stå kvar.
-- **`FRONTEND_BASE_URL`:** sätt tillbaka till
-  `https://nicklasstenlander.github.io/sds-ticketing-poc` (ingen
-  omdeploy behövs, se ovan).
-- **Koden** (`base: './'`, `public/CNAME`) behöver INTE rullas tillbaka
-  även om domänbytet pausas eller avbryts helt - `base: './'` fungerar
-  lika bra kvar på github.io/sds-ticketing-poc/ som innan (det är hela
-  poängen med den relativa basen), så detta kan ligga kvar committat och
-  deployat oavsett vad som händer med själva domänen.
+Koden behöver inte backas. Mejlens svarsadress fungerar med båda avsändarna.

@@ -7,6 +7,10 @@ import { callFunction, ApiError } from '../lib/functionsApi'
 // punkt 1) så att sajten säger samma sak överallt - ändras de där, ändra här.
 const EMAIL = 'info@sollentunadansochscenskola.se'
 
+// Frågor om att sälja via Rideau. Ska bli info@rideau.nu, men först när
+// Nicklas har bekräftat att adressen tar emot mejl. Se docs/domain.md.
+const SALES_EMAIL = EMAIL
+
 // Intresseanmälan för nya arrangörer. Skickas till public-apply-organizer, som
 // lägger en rad i ansökningskön i admin (aldrig ett konto) och mejlar
 // platform-admins. Skydd finns server-side: honeypot, max 3 per IP och timme.
@@ -150,9 +154,9 @@ export function ContactPage() {
           Föredrar du mejl? Skriv till{' '}
           <a
             className="link-accent"
-            href={`mailto:${EMAIL}?subject=${encodeURIComponent('Intresse av att sälja biljetter via Rideau')}`}
+            href={`mailto:${SALES_EMAIL}?subject=${encodeURIComponent('Intresse av att sälja biljetter via Rideau')}`}
           >
-            {EMAIL}
+            {SALES_EMAIL}
           </a>
           .
         </p>

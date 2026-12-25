@@ -29,7 +29,7 @@ async function html(flag: string | null): Promise<string> {
     await sendConfirmationEmail({
       buyerName: 'Test', buyerEmail: 'test@example.com', eventTitle: 'Test', eventVenue: null, eventStartsAt: '2027-01-16T13:00:00Z',
       orderId, paidAt: '2027-01-02T13:00:00Z', tickets: [{ ticket_code: 'TEST0000000000000000000001', qrUrl: 'https://example.se/x.png', typeName: 'Vuxen' }],
-      termsUrl: null, receipt: { sellerLegalName: null, sellerOrgNumber: null, totalOre: 15000, paymentMethod: null, lines: [] },
+      termsUrl: null, replyTo: null, receipt: { sellerLegalName: null, sellerOrgNumber: null, totalOre: 15000, paymentMethod: null, lines: [] },
     } as Parameters<typeof sendConfirmationEmail>[0])
   } finally {
     globalThis.fetch = original

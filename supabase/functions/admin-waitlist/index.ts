@@ -16,6 +16,7 @@ import { instrumentEdgeFunctions } from '../_shared/sentry.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { resolveOrganizer } from '../_shared/organizerAuth.ts'
 import { createAdminClient } from '../_shared/supabaseAdmin.ts'
+import { resolveReplyTo } from '../_shared/replyTo.ts'
 import { sendWaitlistOffer } from '../_shared/waitlistEmail.ts'
 
 interface WaitlistBody {
@@ -45,7 +46,7 @@ Deno.serve(async (req: Request) => {
     if (!UUID_PATTERN.test(eventId)) return null
     const { data } = await supabase
       .from('events')
-      .select('id, slug, title, venue, starts_at, capacity, sold_count, organizer_id, waitlist_enabled, organizers(name)')
+      .select('id, slug, title, venue, starts_at, capacity, sold_count, organizer_id, waitlist_enabled, organizers(name, contact_email)')
       .eq('id', eventId)
       .maybeSingle()
     if (!data || data.organizer_id !== auth!.organizerId) return null
@@ -120,6 +121,7 @@ Deno.serve(async (req: Request) => {
 
     const organizer = Array.isArray(event.organizers) ? event.organizers[0] : event.organizers
     const purchaseUrl = `${frontendBaseUrl}/#/kop/${event.slug}`
+    const replyTo = resolveReplyTo(organizer?.contact_email)
     let sent = 0
     let failed = 0
     for (const entry of entries ?? []) {
@@ -131,7 +133,7 @@ Deno.serve(async (req: Request) => {
           eventStartsAt: event.starts_at,
           purchaseUrl,
           organizerName: organizer?.name ?? null,
-        })
+        }, replyTo)
         await supabase
           .from('waitlist_entries')
           .update({ status: 'offered', offered_at: new Date().toISOString() })

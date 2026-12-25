@@ -65,7 +65,7 @@ aldrig på att klientens klocka är korrekt (se `computeClockSkewMs` i
 | `free_ticket_names` | string[] | nej (tom lista, aldrig `null`) | Namnen på biljettyper med pris 0, i databasordning. Tom lista om inga gratistyper finns. |
 | `poster_landscape_url` | string | ja | Absolut, publik URL. Garanterat satt bara när den pekar på projektets eget Storage (`https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/...`) — en otillåten extern URL ger `null`, aldrig den otillåtna URL:en. Validerat server-sidan (appen behöver inte dubbelkolla). |
 | `poster_portrait_url` | string | ja | Samma regler som `poster_landscape_url`. Appen använder landscape och faller tillbaka på portrait om landscape saknas. |
-| `purchase_url` | string | nej | Färdig, absolut länk till köpsidan, t.ex. `https://biljetter.sollentunadansochscenskola.se/#/kop/<slug>`. Byggd på servern från `FRONTEND_BASE_URL` — appen ska **aldrig** bygga den här URL:en själv. Öppnas i en webbvy. |
+| `purchase_url` | string | nej | Färdig, absolut länk till köpsidan, t.ex. `https://rideau.nu/#/kop/<slug>`. Byggd på servern från `FRONTEND_BASE_URL` — appen ska **aldrig** bygga den här URL:en själv. Öppnas i en webbvy. |
 | `sales_open_at` | string (ISO 8601, UTC) | ja | Satt bara när `sales_state="upcoming"` är relevant (nedräkningsmål). |
 | `sales_state` | `"upcoming"` \| `"open"` \| `"sold_out"` | nej | Beräknad av servern — appen ska aldrig räkna ut detta själv. Exakt dessa tre värden, inget fjärde. |
 

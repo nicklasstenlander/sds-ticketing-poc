@@ -10,19 +10,9 @@
 // av den här flytten - den ligger kvar i Deno.serve-handlern där den
 // alltid låg, helt oberoende av var sendConfirmationEmail själv bor.
 import { appTicketUrl } from './appLinks.ts'
+import { sendWithReplyTo } from './replyTo.ts'
 import { createStripeClient } from './stripe.ts'
 import { buildTicketsPdf, bytesToBase64, MAX_TICKETS_PER_PDF, ticketsPdfFilename } from './ticketPdf.ts'
-
-/** "Namn <adress@exempel.se>" -> "adress@exempel.se". Redan bara en
- * adress (inget "<...>"): returneras oförändrad. Används för biljett-
- * PDF:ens sidfot (ordern "Biljett-PDF" 2026-10-05, 2.0) - RESEND_FROM/
- * SUPPORT_REPLY_TO_EMAIL kan vara i endera formatet (se README avsnitt
- * 3, exemplet "Biljetter <biljetter@dindomän.se>"), men en PDF-sidfot
- * ska bara visa den rena adressen, inte ett e-postheader-format. */
-function extractEmailAddress(value: string): string {
-  const match = value.match(/<([^<>]+)>/)
-  return (match ? match[1] : value).trim()
-}
 
 export interface ReceiptLine {
   name: string
@@ -53,6 +43,9 @@ export async function sendConfirmationEmail(params: {
   // fält som redan styr köpsidans villkorskryssruta). INTE i PDF:en,
   // vars layout är godkänd och inte ska ändras.
   termsUrl: string | null
+  /** Svarsadress och PDF:ens kontaktadress (resolveReplyTo). Null: mejlet
+   * skickas utan reply_to och PDF:en visar ingen adress. */
+  replyTo: string | null
   receipt: {
     sellerLegalName: string | null
     sellerOrgNumber: string | null
@@ -162,7 +155,6 @@ export async function sendConfirmationEmail(params: {
   } else {
     try {
       const pdfStart = performance.now()
-      const contactEmail = extractEmailAddress(Deno.env.get('SUPPORT_REPLY_TO_EMAIL') ?? resendFrom)
       const pdfBytes = await buildTicketsPdf({
         eventTitle: params.eventTitle,
         startsAt: params.eventStartsAt,
@@ -170,7 +162,7 @@ export async function sendConfirmationEmail(params: {
         buyerName: params.buyerName,
         orderId: params.orderId,
         seller: { legalName: r.sellerLegalName, orgNumber: r.sellerOrgNumber },
-        contactEmail,
+        contactEmail: params.replyTo,
         tickets: params.tickets.map((t) => ({ code: t.ticket_code, typeName: t.typeName })),
       })
       const pdfMs = Math.round(performance.now() - pdfStart)
@@ -231,21 +223,24 @@ export async function sendConfirmationEmail(params: {
   // tid. 8 s - gott om tid för Resends normala svarstid (anropet
   // väntar bara på att mejlet KÖAS, inte på faktisk leverans), men ett
   // tak som faktiskt finns.
-  const emailResponse = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${resendApiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: resendFrom,
-      to: params.buyerEmail,
-      subject: `Din biljett till ${params.eventTitle}`,
-      html,
-      ...(pdfAttachment ? { attachments: [pdfAttachment] } : {}),
+  const emailResponse = await sendWithReplyTo(params.replyTo, (replyToField) =>
+    fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: resendFrom,
+        to: params.buyerEmail,
+        ...replyToField,
+        subject: `Din biljett till ${params.eventTitle}`,
+        html,
+        ...(pdfAttachment ? { attachments: [pdfAttachment] } : {}),
+      }),
+      signal: AbortSignal.timeout(8000),
     }),
-    signal: AbortSignal.timeout(8000),
-  })
+  )
 
   if (!emailResponse.ok) {
     // Rättat (ordern "Webhooken: misslyckade händelser måste kunna

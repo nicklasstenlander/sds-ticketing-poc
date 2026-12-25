@@ -11,7 +11,7 @@
       "free_ticket_names": ["Barn"],
       "poster_landscape_url": null,
       "poster_portrait_url": null,
-      "purchase_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/test-slapp",
+      "purchase_url": "https://rideau.nu/#/kop/test-slapp",
       "sales_open_at": "2026-10-04T13:00:00Z",
       "sales_state": "open"
     },
@@ -26,7 +26,7 @@
       "free_ticket_names": [],
       "poster_landscape_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/example-landscape.jpg",
       "poster_portrait_url": "https://oyqgxnmwojjjpoubdlfa.supabase.co/storage/v1/object/public/posters/example-portrait.jpg",
-      "purchase_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/varshow-2027",
+      "purchase_url": "https://rideau.nu/#/kop/varshow-2027",
       "sales_open_at": "2027-03-01T08:00:00Z",
       "sales_state": "upcoming"
     },
@@ -41,7 +41,7 @@
       "free_ticket_names": [],
       "poster_landscape_url": null,
       "poster_portrait_url": null,
-      "purchase_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/hostshow-2026",
+      "purchase_url": "https://rideau.nu/#/kop/hostshow-2026",
       "sales_open_at": null,
       "sales_state": "sold_out"
     },
@@ -56,7 +56,7 @@
       "free_ticket_names": [],
       "poster_landscape_url": null,
       "poster_portrait_url": null,
-      "purchase_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/ny-produktion-utan-biljetter",
+      "purchase_url": "https://rideau.nu/#/kop/ny-produktion-utan-biljetter",
       "sales_open_at": null,
       "sales_state": "open"
     },
@@ -71,7 +71,7 @@
       "free_ticket_names": ["Vuxen", "Barn 0–3 år"],
       "poster_landscape_url": null,
       "poster_portrait_url": null,
-      "purchase_url": "https://biljetter.sollentunadansochscenskola.se/#/kop/oppet-hus-gratis",
+      "purchase_url": "https://rideau.nu/#/kop/oppet-hus-gratis",
       "sales_open_at": null,
       "sales_state": "open"
     }

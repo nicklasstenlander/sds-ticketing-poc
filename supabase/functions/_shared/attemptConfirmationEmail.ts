@@ -16,6 +16,7 @@ import type { createAdminClient } from './supabaseAdmin.ts'
 import { claimConfirmationEmail } from './claimConfirmationEmail.ts'
 import { sendConfirmationEmail, fetchPaymentMethodType } from './sendConfirmationEmail.ts'
 import { shortEmailErrorCode } from './emailErrorCode.ts'
+import { fetchOrganizerContactEmail, resolveReplyTo } from './replyTo.ts'
 import { captureEdgeException } from './sentry.ts'
 
 export interface ConfirmationEmailOrderItem {
@@ -67,7 +68,10 @@ export async function attemptConfirmationEmail(input: ConfirmationEmailAttemptIn
   }
 
   try {
-    const paymentMethod = await fetchPaymentMethodType(input.paymentIntentId)
+    const [paymentMethod, contactEmail] = await Promise.all([
+      fetchPaymentMethodType(input.paymentIntentId),
+      fetchOrganizerContactEmail(input.supabase, input.orderId),
+    ])
     await sendConfirmationEmail({
       buyerName: input.buyerName,
       buyerEmail: input.buyerEmail,
@@ -78,6 +82,7 @@ export async function attemptConfirmationEmail(input: ConfirmationEmailAttemptIn
       paidAt: input.paidAt ?? new Date().toISOString(),
       tickets: input.ticketsWithQr,
       termsUrl: input.organizerTermsUrl,
+      replyTo: resolveReplyTo(contactEmail),
       receipt: {
         sellerLegalName: input.organizerLegalName,
         sellerOrgNumber: input.organizerOrgNumber,

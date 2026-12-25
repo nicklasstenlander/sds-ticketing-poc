@@ -421,7 +421,7 @@ med händelserna `checkout.session.completed` och `checkout.session.expired`.
    snedstreck själva, så värdet funkar med eller utan - se `docs/domain.md`
    för den aktuella adressen):
    ```bash
-   supabase secrets set FRONTEND_BASE_URL=https://biljetter.sollentunadansochscenskola.se --project-ref oyqgxnmwojjjpoubdlfa
+   supabase secrets set FRONTEND_BASE_URL=https://rideau.nu --project-ref oyqgxnmwojjjpoubdlfa
    ```
 
 3. **Sätt `CRON_SECRET`** - en egen hemlighet
