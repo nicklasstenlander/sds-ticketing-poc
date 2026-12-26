@@ -1,0 +1,18 @@
+{
+  // Rideaus webb på Cloudflare Workers (bara statiska filer, ingen kod som
+  // körs på servern). Domänen kopplas i Cloudflares panel, inte här, så att en
+  // deploy aldrig kan flytta rideau.nu av misstag. Se docs/cloudflare.md.
+  "$schema": "https://www.unpkg.com/wrangler@4/config-schema.json",
+  "name": "rideau-web",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "./dist",
+    // Samma som GitHub Pages: /app/skanner skickas till /app/skanner/.
+    "html_handling": "auto-trailing-slash",
+    // Saknade filer ska ge 404, inte index.html med 200. Appen använder
+    // HashRouter och behöver ingen reservsida.
+    "not_found_handling": "none"
+  }
+}
