@@ -1,0 +1,17 @@
+# Läses av Cloudflare Workers (docs/cloudflare.md). GitHub Pages bryr sig inte.
+#
+# Lägg INTE till X-Frame-Options eller frame-ancestors här: affischspelaren
+# visas i en iframe på skyltskärmarna, och #-adresser går inte att skilja åt.
+
+# Inbäddningarna hämtar typsnitt härifrån på andras sajter. Kräver CORS.
+/*
+  Access-Control-Allow-Origin: *
+  X-Content-Type-Options: nosniff
+
+# Filen saknar ändelse, så typen måste anges.
+/.well-known/apple-app-site-association
+  Content-Type: application/json
+
+# Testadresserna ska inte hamna i sökmotorer.
+https://:host.:account.workers.dev/*
+  X-Robots-Tag: noindex

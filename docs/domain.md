@@ -5,8 +5,9 @@
 ett eget litet repo, `rideau-gamla-adressen`. Länkar i gamla mejl, QR-koder,
 inbäddningar och skyltar ska alltid fortsätta fungera.
 
-**Status 2026-12-25:** koden är förberedd, men bytet är inte gjort. Uppdatera
-det här stycket när det är klart.
+**Status 2026-12-25:** bytet till `rideau.nu` är gjort. En flytt av webben från
+GitHub Pages till Cloudflare är förberedd men inte gjord, se
+[cloudflare.md](cloudflare.md).
 
 ## Så hänger det ihop
 
